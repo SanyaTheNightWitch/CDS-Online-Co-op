@@ -1,5 +1,5 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.2 beta. Unfinished. Unofficial fan mod.
+Version 0.21 beta. Unfinished. Unofficial fan mod.
 =====================================================================
 
 IN SHORT
@@ -79,6 +79,7 @@ F5           Trainer menu: call vehicles, cheats, tank settings, missions
              the chosen vehicle away
 F6           Free camera on and off
 F6, then F5  Sandbox
+X (hold)     Hold your breath in a sniper scope: the sway almost stops
 F7           Change your squad's weapons during a mission
 Ctrl + F11   Frame recording on and off, for reporting stutter (part 9)
 F11          Frame rate display; in co-op also the ping and who is in the
@@ -99,6 +100,7 @@ CONTROLLER (CONTROLS > CONTROLLER in the game's menu)
   A  action / use        B  stand, crouch, prone  X  go                Y  weapons (hold)
   Left stick move, steer      Right stick look, aim a tank's gun       RS click zoom
   D-pad up / down next / previous soldier       D-pad left / right previous / next target
+  LS click (hold) hold your breath in a sniper scope (not in the Classic layout)
   View objectives        Menu pause             In menus: A accept, B back
   Hold View + D-pad up   trainer menu, or the sandbox while the free camera is on
       (PlayStation: Share, Steam Deck: View.) D-pad chooses, A does it, X sends away or removes, B closes.

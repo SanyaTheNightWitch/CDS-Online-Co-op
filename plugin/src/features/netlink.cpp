@@ -269,12 +269,18 @@ void Strafe(Input& in) {
     const float* pos = reinterpret_cast<const float*>(*reinterpret_cast<uint8_t**>(soldier + 0x2C) + 0xF4);
     static float from[3];
     if (at == 40) memcpy(from, pos, sizeof from);
+    static float kick = 0, drop = 0, sway = 0, last = 0;   // the view's push by shots: most, the largest step back within a frame; the scope's sway
+    const float push = *reinterpret_cast<float*>(soldier + 0x29E4);
+    if (at == 0) kick = drop = sway = 0;
+    if (at) kick = std::fabs(push) > std::fabs(kick) ? push : kick, drop = std::max(drop, std::fabs(last) - std::fabs(push));
+    last = push, sway = at < 60 ? 0 : std::max(sway, std::fabs(*reinterpret_cast<float*>(kBlocks + g_me * kBlockSize + 0x334)));
     if (at == kPhase - 10) {
         auto* gun = reinterpret_cast<uint8_t*(__thiscall*)(void*)>((*reinterpret_cast<uint32_t**>(soldier))[0x74 / 4])(soldier);
         auto* def = gun ? *reinterpret_cast<uint8_t**>(gun + 0x24) : nullptr;
-        dslog::Write("Strafe: weapon type %d class %d, +C4 %d, %s: %.0f cm in 70 frames, stance %d, aiming %d, busy %d, ammo %u", def ? *reinterpret_cast<int*>(def) : -1, def ? *reinterpret_cast<int*>(def + 0xC0) : -1,
+        dslog::Write("Strafe: weapon type %d class %d, +C4 %d, %s: %.0f cm in 70 frames, stance %d, aiming %d, busy %d, ammo %u, kick %.2f, back %.2f, sway %.3f, view %d", def ? *reinterpret_cast<int*>(def) : -1, def ? *reinterpret_cast<int*>(def + 0xC0) : -1,
                      def ? def[0xC4] : -1, names[phase], std::sqrt((pos[0] - from[0]) * (pos[0] - from[0]) + (pos[2] - from[2]) * (pos[2] - from[2])), *reinterpret_cast<int*>(soldier + 0x348),
-                     *reinterpret_cast<int*>(kBlocks + g_me * kBlockSize + 0x364), *reinterpret_cast<int*>(soldier + 0x2674), gun ? reinterpret_cast<uint32_t(__thiscall*)(void*)>(0x4A4AE0)(gun) : 0);
+                     *reinterpret_cast<int*>(kBlocks + g_me * kBlockSize + 0x364), *reinterpret_cast<int*>(soldier + 0x2674), gun ? reinterpret_cast<uint32_t(__thiscall*)(void*)>(0x4A4AE0)(gun) : 0, kick, drop, sway,
+                     *reinterpret_cast<int*>(kBlocks + g_me * kBlockSize + 0x318));
     }
     static bool up = false;   // stand up first
     if (phase == 0 && at == 5) up = *reinterpret_cast<int*>(soldier + 0x348) < 2;

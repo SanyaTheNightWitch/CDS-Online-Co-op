@@ -127,10 +127,20 @@ void SetRow(int row, bool on) {
 // SHOOT WHILE MOVING. Every weapon type says whether it fires while its man moves (+0xEC): machine guns, sniper rifles and
 // launchers don't, the shot just doesn't come (0x4A4CE0, "is he moving?" at 0x4A4CF7). Switched on, a player's own soldier may
 // always. Off = the original game; enemies and the rest of the squad keep the rule. Remembered; online the host's choice counts.
-constexpr uint32_t kMoving = 0x4CA120, kMovingSite = 0x4A4CF7;
+// One more place asks before a shot can come, 0x427572: such a weapon isn't raised to aim on the move either.
+constexpr uint32_t kMoving = 0x4CA120, kMovingSite = 0x4A4CF7, kRaiseSite = 0x427572;
 int __fastcall MovingToFire(uint8_t* man) {
     if (g_moveFire && At<int>(man, 4) == 1 && At<void*>(man, 0x23C0)) return 0;
     return reinterpret_cast<int(__thiscall*)(void*)>(kMoving)(man);
+}
+int __fastcall MayRaise(uint8_t* man, uint8_t* type) {
+    return At<int>(type, 0xEC) || (g_moveFire && At<int>(man, 4) == 1 && At<void*>(man, 0x23C0));
+}
+__declspec(naked) void RaiseStub() {   // instead of mov eax, [edx + 0xEC]; esi the man, edx the weapon's type
+    __asm {
+        mov ecx, esi
+        jmp MayRaise
+    }
 }
 void RememberMoveFire() {
     if (features::NetPlayers() >= 2 && features::NetPlayer() != 0) return;   // a guest plays by the host's
@@ -418,7 +428,12 @@ void features::ApplyCheats() {
     if (RegGetValueA(HKEY_LOCAL_MACHINE, kRegKey, "CheatsUnlocked", RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS || v)
         g_unlocked = 1, g_registryUnlocked = true;   // unlocked from the start: the free camera and the sandbox need it
 
-    if (patch::HookCall(kMovingSite, reinterpret_cast<const void*>(&MovingToFire), kMoving)) {
+    const uint8_t raise[6] = {0x8B, 0x82, 0xEC, 0, 0, 0};
+    uint8_t call[6] = {0xE8, 0, 0, 0, 0, 0x90};
+    const uint32_t to = reinterpret_cast<uint32_t>(&RaiseStub) - (kRaiseSite + 5);
+    memcpy(call + 1, &to, 4);
+    if (patch::HookCall(kMovingSite, reinterpret_cast<const void*>(&MovingToFire), kMoving) &&
+        patch::Matches(kRaiseSite, raise, sizeof raise) && patch::Write(kRaiseSite, call, sizeof call)) {
         size = sizeof v;
         if (RegGetValueA(HKEY_LOCAL_MACHINE, kRegKey, "ShootWhileMoving", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS) g_moveFire = v != 0;
     } else dslog::Write("[fail] Cheats: shoot while moving");

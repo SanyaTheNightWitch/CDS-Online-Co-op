@@ -549,7 +549,7 @@ bool features::AmmoLow(uint8_t* item) {
 const char* features::KeyText(const char* what) {
     const bool pad = g_input != Input::Keyboard, icons = overlay::GlyphsReady();
     static const struct { const char *name, *key; int button, with; } kKeys[] = {
-        {"open", "F5", 12, 8}, {"close", "F5", 1, -1}, {"enter", "Enter", 2, -1}, {"away", "B", 3, -1}, {"remove", "Delete", 3, -1},
+        {"open", "F5", 12, 8}, {"close", "F5", 1, -1}, {"enter", "Enter", 2, -1}, {"away", "Delete", 3, -1}, {"remove", "Delete", 3, -1},
         {"camera", "F6", 10, 9}, {"loadout", "F7", -2, -1}, {"skip", "ESC", 2, -1}, {"teleport", "SPACE", 2, -1}};
     static char ring[16][48];
     static int next = 0;

@@ -1,0 +1,30 @@
+name: Idea
+description: Something you would like the mod to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What it should do, and what is annoying or missing without it.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: What is it for?
+      options:
+        - Online co-op
+        - Single player
+        - Vehicles and the sandbox
+        - Controls
+        - Graphics and sound
+        - Installer
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Other games that do it well, a sketch, or whether you would like to make it yourself. No game files, please.

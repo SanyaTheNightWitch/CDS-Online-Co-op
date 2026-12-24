@@ -41,6 +41,8 @@ bool GiveSpawnedMedikit(void* soldier);                                // loadou
 void ApplyAudio();       // audio listener stays behind the soldier while aiming (no louder mix when zoomed)
 void ApplyShadows();      // shadow volumes end below the caster (no shadows through floors / walls)
 void ApplyAnyKey();       // anykey.cpp: "press any key" wait sees keys under DirectInput, window keeps answering
+void ApplyMarksman();    // sniper rifles: the kick, hold breath
+bool BreathHeld();
 void ApplyTooltips();    // inventory: "use" hints (MediKit on yourself, fire mode)
 void ApplyDiagnostics(); // game messages / file opens in the log (dev), performance overlay (F11)
 void ApplyLoadout();      // squad kits: scene rewrite (dev rules) + runtime weapon spawn for the customise screen
@@ -287,7 +289,7 @@ uint32_t NetEpoch();                    // levels started in this session
 void NetEnd();                          // back in the main menu
 void NetLoading();                      // the next level is about to load
 bool NetKey(int vk, const uint8_t* block = nullptr);   // a key held by that player (null = the host), in step
-enum : uint16_t { kCamToggle = 1, kCamPlace = 2, kCamUp = 4, kCamDown = 8, kCamFast = 16, kLoadoutKey = 32, kSkipFilm = 64 };   // the free camera's keys, online
+enum : uint16_t { kCamToggle = 1, kCamPlace = 2, kCamUp = 4, kCamDown = 8, kCamFast = 16, kLoadoutKey = 32, kSkipFilm = 64, kHoldBreath = 128 };   // the free camera's keys, online
 bool NetCam(int player, uint16_t& keys, float& side, float& ahead, float& turn, float& tilt);   // of that player, in step
 void NetAhead(float& turn, float& tilt);
 bool NetHandsOff(int player);      // online: his soldier gets nothing of what he presses (free camera, loadout screen)

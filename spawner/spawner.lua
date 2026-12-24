@@ -3,26 +3,18 @@
 -- The mission's scene holds a hidden, empty pool of vehicles (POOL, written above by build_spawner.py).
 -- F5 opens the trainer menu: Left / Right change page (vehicles, cheats, tank, missions), Up / Down choose, Enter does it, F5 or
 -- Backspace closes it. You can keep walking with the menu open.
--- Quick keys, with or without the menu:
---   K  choose the next vehicle
---   L  call the chosen vehicle: it appears a few metres in front of you, ready to get in
---   J  spare: get straight into the chosen vehicle (normally walk up to it and use the game's own get-in key)
---   B  send the chosen vehicle away (takes it out of play; call it again any time)
--- Online both players have this menu and these keys, each his own (who): it shows only on the screen of the one who opened it.
+-- Online both players have this menu, each his own (who): it shows only on the screen of the one who opened it.
 -- Both PCs run all of it alike; only drawing and pop-ups may ask whose PC this is (game.local_player).
 -- In the free camera (F6, online each player his own) F5 opens the sandbox instead, in missions built with soldiers (SOLDIERS): place enemies and
 -- vehicles, empty or with an enemy crew, where the camera points.
 -- The original mission runs underneath unchanged (--@base).
 
-local KEY_NEXT, KEY_CALL, KEY_AWAY, KEY_ENTER = 0x25, 0x26, 0x30, 0x24   -- DirectInput scan codes: K, L, B, J
-local QUICK_VK = {[0x25] = 0x4B, [0x26] = 0x4C, [0x30] = 0x42, [0x24] = 0x4A}   -- the same as Windows' key codes
-local API_MOUNT = 0x24C
 local DISTANCE = 700.0                                  -- cm in front of the player
 
-local API_KEY_DOWN, API_PLAYER_SOLDIER = 0x318, 0x3BC
+local API_PLAYER_SOLDIER = 0x3BC
 local API_PLACE_AT, API_IS_IN_VEHICLE, API_DISMOUNT = 0x510, 0x250, 0x650
 
-local held, selected, pending = {}, 1, nil              -- (held, selected: of the player whose turn it is, see turn_of)
+local selected, pending = 1, nil                        -- (selected: of the player whose turn it is, see turn_of)
 local who = 0                                           -- whose menu and keys are being worked: 0 player 1, 1 player 2 online
 local function players() return game.players and game.players() or 1 end
 local ALL = {}                                          -- every vehicle of ours: POOL, then the sandbox's own
@@ -33,14 +25,6 @@ local SOLDIERS = SOLDIERS or {}
 local in_pool = {}
 for i, v in ipairs(ALL) do in_pool[v.id] = i end
 local function flying() return #SOLDIERS > 0 and game.place_at and game.free_camera(who) end   -- (the player whose turn it is)
-
-local function pressed(dik)
-    local down
-    if who == 0 then down = game.call(API_KEY_DOWN, dik) ~= 0 else down = game.key_down(QUICK_VK[dik], who) end
-    local was = held[dik]
-    held[dik] = down
-    return down and not was
-end
 
 local function say(key, text, seconds)
     game.popup(text, seconds or 3, who)                 -- (for that player alone)
@@ -558,7 +542,7 @@ local TANK = {{"turret_speed", "Turret speed"}, {"turret_weight", "Turret weight
 local PAGES = {"VEHICLES", "CHEATS", "TANK", "MISSIONS"}
 local SHOWN = 12                                        -- missions on the screen at once
 local function new_menu()
-    return {on = false, page = 1, cheat = 1, tank = 0, mission = 1, sure = false, state = {}, tick = 0, held = 0, selected = 1, keys = {}, quick = {}}
+    return {on = false, page = 1, cheat = 1, tank = 0, mission = 1, sure = false, state = {}, tick = 0, held = 0, selected = 1, keys = {}}
 end
 local menus = {[0] = new_menu(), new_menu()}
 local menu = menus[0]
@@ -571,14 +555,13 @@ local function go_to_mission(m)
     game.end_mission(2)
 end
 local vk_held = menu.keys
-menu.quick = held
 
 -- From here on everything is about player p (0 or 1): his menu, keys, chosen vehicle and soldier.
 function turn_of(p)
     if p == who then return end
     menu.selected = selected
     who, menu = p, menus[p]
-    held, vk_held, selected = menu.quick, menu.keys, menu.selected
+    vk_held, selected = menu.keys, menu.selected
 end
 
 -- "120 m" for a vehicle in play, "" for one still in its hiding place (those sit far below the map)
@@ -632,7 +615,7 @@ local function draw_menu()                              -- (changes nothing: eac
         if can_edit() then rows[#rows + 1] = {"Change loadout", key("loadout", ""), menu.cheat == #CHEATS + 1} end
     end
     local enter, pages_close = key("enter", "Enter"), "Left / Right page   " .. key("close", "F5") .. " close"
-    local help = menu.page == 1 and {enter .. " call   " .. key("away", "B") .. " send away", pages_close}
+    local help = menu.page == 1 and {enter .. " call   " .. key("away", "Delete") .. " send away", pages_close}
         or menu.page == 2 and {enter .. (menu.cheat > #CHEATS and " open the squad screen" or " switch on / off"), pages_close}
         or menu.page == 4 and {enter .. (menu.sure and " again to leave this mission" or " go to this mission"), pages_close}
         or menu.tank == 0 and {"Down to choose", pages_close}
@@ -707,7 +690,7 @@ local function menu_open(on)
 end
 
 local function update_menu()
-    if not game.overlay then return end                  -- older plugin: the quick keys still work
+    if not game.overlay then return end                  -- older plugin: no menu
     local hit = {}
     for name, vk in pairs(VK) do                         -- read every frame, so a key held while opening isn't a press
         local down = game.key_down(vk, who)
@@ -1124,26 +1107,6 @@ local function update_box()
     return true
 end
 
-local function quick_keys()
-    if #POOL == 0 then return end
-    if pressed(KEY_NEXT) then
-        selected = selected % #POOL + 1
-        say("VS_SEL_" .. selected, "Vehicle: " .. POOL[selected].name .. "   (L call, B send away)", 3)
-    end
-    if pressed(KEY_CALL) then call_vehicle(POOL[selected]) end
-    if pressed(KEY_AWAY) then send_away(POOL[selected]) end
-    if pressed(KEY_ENTER) then
-        local p, v = player(), POOL[selected]
-        if p and game.call(API_IS_ACTIVE, v.id) ~= 0 then
-            game.call(API_MOUNT, p, v.id)
-            print(string.format("VehicleSpawner: mount %s (%d) -> in vehicle %s", v.name, v.id,
-                tostring(game.call(API_IS_IN_VEHICLE, p, v.id))))
-        else
-            say("VS_NOTHERE", "Call the " .. v.name .. " first (L)", 2)
-        end
-    end
-end
-
 function update()
     turn_of(0)
     if hint > 0 and not game.cutscene() then
@@ -1177,7 +1140,6 @@ function update()
         turn_of(p)
         if not update_box() then                        -- (else the camera has the keys)
             update_menu()
-            quick_keys()
         end
     end
 end
@@ -1191,7 +1153,7 @@ function on_message(id, a, b)
             show_menus()
             for p = 0, 1 do game.pad_menu(p, menus[p].on) end   -- (from here on the pad's buttons work the menus)
         else
-            game.popup(game.overlay and "Press F5 for the trainer menu" or "Spawner: K choose, L call, B send away", 6)
+            game.popup("Press F5 for the trainer menu", 6)
         end
         if SELFTEST then selftest() end
     elseif id == game.EVENT.MOUNT_QUERY then

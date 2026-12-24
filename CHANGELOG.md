@@ -1,5 +1,19 @@
 # Changes
 
+## 0.21 beta
+Both players need this version: 0.21 does not join 0.2.
+
+New
+- Hold breath: hold X (controller: press the left stick) while looking through a sniper scope and the sway almost stops. In the Classic controller layout the left stick is already Zoom, so there it is the keyboard only
+
+Fixed
+- Vehicles: "no room" everywhere in Mission 4, in the open too. The search for ground began at an object that mission does not have
+- Sniper rifles: the recoil was missing whenever you moved or turned in the moment of the shot, and the view could even drop. Every shot now kicks upwards, also when you fire quickly, and the view comes back down sooner
+- SHOOT WHILE MOVING: machine guns, sniper rifles and rocket launchers were not raised to aim while you walked, so the shot often did not come. Now it does
+
+Removed
+- The old K, L, J and B keys for vehicles. The F5 trainer does all of it: Enter calls a vehicle, Delete sends it away
+
 ## 0.2 beta
 Both players need this version: 0.2 does not join 0.1.
 

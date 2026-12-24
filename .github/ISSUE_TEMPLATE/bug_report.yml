@@ -1,0 +1,72 @@
+name: Bug report
+description: Something doesn't work, looks wrong, or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please don't attach files of the game itself. Screenshots and the mod's log are fine.
+  - type: input
+    id: version
+    attributes:
+      label: Version of the mod
+      description: It is in the name of the download and in the first lines of the log.
+      placeholder: 0.21 beta
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How were you playing?
+      options:
+        - Single player
+        - Online co-op, I was the host
+        - Online co-op, I joined
+        - Split screen
+        - In the menus or the installer
+    validations:
+      required: true
+  - type: input
+    id: mission
+    attributes:
+      label: Mission
+      placeholder: Mission 4
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For co-op, say whether both players saw it.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      placeholder: |
+        1. Start Mission 4 in co-op
+        2. ...
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Steam Deck
+        - Other Linux
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Drag `DesertStormFix.log` from the game's folder in here, for co-op from both PCs. If you started the game again since, use
+        `DesertStormFix-previous.log`. It can hold Steam names and network addresses, so look through it first.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I haven't attached any files of the game
+          required: true

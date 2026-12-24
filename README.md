@@ -5,7 +5,7 @@
 ![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
 *The same moment on both screens: player 1 on the left, player 2 on the right. Taken with two copies of the game on one PC.*
 
-Version 0.2 beta (release candidate). This is an unfinished, unofficial fan mod. Expect bugs.
+Version 0.21 beta (release candidate). This is an unfinished, unofficial fan mod. Expect bugs.
 
 The point of this mod is networked co-op, with **Steam invites**, over your **home network (LAN)** or by **IP address**. Every player has
 their own full screen, their own two soldiers and their own menus.
@@ -32,7 +32,7 @@ with this mod yet, so some missions may have problems we don't know about. If yo
 The ready-made release is the recommended way; you don't have to build anything.
 
 **Windows**
-1. Download `CDS-Online-Co-op-0.2-beta.zip` from [Releases](../../releases) (marked "Pre-release") and unzip it.
+1. Download `CDS-Online-Co-op-0.21-beta.zip` from [Releases](../../releases) (marked "Pre-release") and unzip it.
 2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the game by itself. Windows may warn that the program
    isn't signed: **More info > Run anyway**.
 3. Start the game from Steam as usual.

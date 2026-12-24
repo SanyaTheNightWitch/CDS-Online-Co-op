@@ -80,6 +80,7 @@ void Init() {
     features::ApplyMenus();
     features::ApplyFollowers();
     stats::Apply();
+    features::ApplyMarksman();
     features::ApplyTooltips();
     features::ApplyRumble();
     features::ApplyMods();

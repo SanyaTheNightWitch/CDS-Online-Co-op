@@ -31,4 +31,5 @@ An automatic check looks for game files and programs in every pull request. If i
 reviewed by a person before it goes in. Pull requests with game files will be closed, even if the rest is good, and you're welcome to
 send them again without those files.
 
-How to build the mod: [BUILD.md](BUILD.md).
+How to build the mod: [BUILD.md](BUILD.md). Please also read the [code of conduct](CODE_OF_CONDUCT.md), and report security problems as
+[SECURITY.md](SECURITY.md) says, not in a public issue.

@@ -334,14 +334,21 @@ int Fault(EXCEPTION_POINTERS* e) {
     return 0;
 }
 
+// The level's zones, from where a player stands. (Until 0.2 from object 0, which not every mission has: in Mission 4 the units begin
+// at 2, no zone was ever found and nowhere was there room for a vehicle.) Both PCs start from the same soldier.
+void CollectFrom(uint8_t* other) {
+    g_zones.clear(), g_zonesDirty = true;
+    for (int p = 0; p < 2 && g_zones.empty(); ++p)
+        if (uint8_t* soldier = Global<uint8_t*>(kBlock0 + p * 0x478 + 0x310)) CollectZones(At<uint8_t*>(soldier, 0x1C));
+    if (g_zones.empty() && other) CollectZones(At<uint8_t*>(other, 0x1C));
+}
+
 bool PlaceAt(int id, const Vec& at, float yaw) {
     __try {
         uint8_t* object = Object(id);
         if (!object) return false;
         if (!g_flying && !AnyFlying()) {   // the camera collects them only while it flies
-            uint8_t* player = Object(0);
-            CollectZones(player ? At<uint8_t*>(player, 0x1C) : At<uint8_t*>(object, 0x1C));
-            g_zonesDirty = true;
+            CollectFrom(object);
         }
         if (g_zones.empty()) return false;
         if (At<int>(object, 4) == 0) return MoveVehicle(object, at, {0, 0, 0}, &yaw);
@@ -486,9 +493,7 @@ int LuaSpot(lua_State* L) {
     float n[9];
     for (int i = 1; i < 9; ++i) n[i] = i < 1 ? 0 : static_cast<float>(luaL_checknumber(L, i));
     if (lua_toboolean(L, 10) && !g_flying && !AnyFlying()) {   // the camera collects them only while it flies
-        uint8_t* player = Object(0);
-        if (player) CollectZones(At<uint8_t*>(player, 0x1C));
-        g_zonesDirty = true;
+        CollectFrom(Object(static_cast<int>(n[1])));
     }
     float height = 0;
     uint8_t* zone = nullptr;
@@ -628,6 +633,7 @@ bool features::FreeCamView(float* eye, float* angles) {
 void features::ReadFreeCam(uint16_t& keys, int8_t& side, int8_t& ahead, float& turn, float& tilt) {
     if (!Linked() || !GameFocused()) return;
     if (KeyHeld(VK_F7) && !KeyHeld(VK_CONTROL)) keys |= kLoadoutKey;
+    if (BreathHeld()) keys |= kHoldBreath;
     if (!CheatsUnlocked()) return;
     padio::JoyState pad{};
     const bool havePad = padio::Fill(0, pad);
