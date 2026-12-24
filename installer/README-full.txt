@@ -1,0 +1,319 @@
+CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
+Version 0.1 beta. Unfinished. Unofficial fan mod.
+=====================================================================
+
+IN SHORT
+- Play the campaign missions online with a friend, each on your own PC or Steam
+  Deck: invite them through Steam. This is real network play, not split screen.
+- Call tanks, Humvees and other vehicles into any mission of the campaign.
+- Drive tanks alone, with the mouse aiming the turret, like in Battlefield.
+- Pick your squad's weapons freely, before and during a mission.
+- Fly around with a free camera and place soldiers and vehicles.
+- Runs in widescreen on current Windows and on the Steam Deck.
+
+You need your own copy of Conflict: Desert Storm, the Steam version.
+Tested only on Windows 11 and on a Steam Deck (SteamOS). Other Linux systems may
+work and you are welcome to try, but there is no guarantee and no support for
+them: if yours needs changes, fork the source and make your own build.
+There are no game files in this download; it works with your own copy.
+
+CONTENTS
+ 1 Install              5 Tanks              9 Known problems
+ 2 Start playing        6 Sandbox           10 Remove
+ 3 Keys                 7 Online co-op      11 The source code
+ 4 Vehicles, weapons    8 Good to know      12 Advanced
+                                            13 Credits
+
+
+1 INSTALL
+---------
+1. Unzip this folder anywhere.
+2. Close the game and run DesertStormModSetup.exe.
+   Windows may say it doesn't recognise the program, because it isn't signed.
+   Only continue if you trust who gave it to you: More info > Run anyway.
+3. It finds the game by itself. Press Install.
+4. Start the game from Steam as usual.
+Updating from an older version: the same steps. Your settings are kept.
+
+On a Steam Deck (SteamOS)
+1. Hold the power button and choose "Switch to Desktop".
+2. Unpack the download: right-click it > Extract.
+3. In the unpacked folder double-click "Install on Steam Deck". If the Deck
+   asks, choose Execute or Continue. A window says when it is done.
+4. Go back to Gaming Mode and start the game from Steam as usual.
+There is nothing to set in Steam. If the menu says STEAM IS OUT OF DATE: the
+game's page > gear > Properties > Compatibility > force Proton Experimental.
+If the double-click does nothing: open Konsole in that folder and type
+  python3 steamos/install.py
+The game uses the Deck's own resolution, 1280x800, by itself.
+Updating from an older version: the same steps with the new download.
+"Remove from Steam Deck" puts the game back to how it was. If Steam repairs or
+verifies the game, run "Install on Steam Deck" again.
+
+
+2 START PLAYING
+---------------
+SINGLE PLAYER > CUSTOM CAMPAIGNS, then
+  Spawner Campaign     all 15 missions of the campaign
+  Spawner Boot Camp    the three training levels
+The normal campaign is still there. It gets the wider weapon choice and the
+better graphics, but not the vehicle spawner or the sandbox.
+Two players: MULTIPLAYER > ONLINE CO-OP in the main menu, see part 7.
+
+
+3 KEYS
+------
+F5           Trainer menu: call vehicles, cheats, tank settings, missions
+             Arrow keys choose, Enter does it, F5 closes it, Delete sends
+             the chosen vehicle away
+F6           Free camera on and off
+F6, then F5  Sandbox
+F7           Change your squad's weapons during a mission
+F11          Frame rate display; in co-op also the ping and who is in the
+             game. Press again for one short line, once more to close it
+
+In a tank (driver's seat):
+W / S        Drive            A / D        Turn the hull
+Mouse        Aim the turret   Left click   Fire
+Right click  Gun sight        Q            Next weapon
+
+Free camera:
+W A S D      Move             Q / E        Down and up
+Shift        Faster           Space        Puts your soldier where you look
+
+CONTROLLER (CONTROLS > CONTROLLER in the game's menu)
+
+  LT aim (hold)          RT fire                LB orders (hold)       RB switch target
+  A  action / use        B  stand, crouch, prone  X  go                Y  weapons (hold)
+  Left stick move, steer      Right stick look, aim a tank's gun       RS click zoom
+  D-pad up / down next / previous soldier       D-pad left / right previous / next target
+  View objectives        Menu pause             In menus: A accept, B back
+  Hold View + D-pad up   trainer menu, or the sandbox while the free camera is on
+      (PlayStation: Share, Steam Deck: View.) D-pad chooses, A does it, X sends away or removes, B closes.
+      The loadout is there too: CHEATS page, Change loadout.
+  Both sticks pressed    free camera on and off
+  The keys for these are shown in the top left corner for a few seconds when a mission starts.
+  In a tank: LT gun sight, RT fire, RB next gun.
+  On that screen: other layouts (CLASSIC = as the game came), AIM: HOLD or PRESS ON / OFF, every button by itself.
+  AIM ASSIST on that screen: NONE, LOW, MEDIUM (as it comes) or HIGH. Near an enemy your soldier has seen, the stick
+  turns the view more slowly and draws a little towards him; the mouse gets no such help. By itself the game also turns
+  your soldier to his target whenever you don't look around, with mouse or pad. NONE switches that off too: the view stays
+  where you left it. Only the target buttons (D-pad left / right, RB) still turn you to an enemy, once for each press.
+  LOOK SENSITIVITY and the gyro now count while aiming too; before, they only did while walking.
+
+MENUS AND STATISTICS
+  Music and FX volume, mouse sensitivity and INVERT are kept between starts. The game itself only stored them inside saved
+  games; loading a save no longer changes them. F11, the versus match and the co-op difficulty are kept too.
+  MAIN MENU > MULTIPLAYER holds ONLINE CO-OP, LOCAL CO-OP (split screen) and VERSUS.
+  The mouse works on the < and > beside a setting, in the briefing and on the CONTROLLER screen.
+  MAIN MENU > STATISTICS: shots, hits, kills, times hit and more for each soldier, for the last mission and for all
+  missions since this version. Versus isn't counted.
+
+
+4 VEHICLES AND WEAPONS
+----------------------
+Vehicles you can call with F5:
+  Humvee, Humvee TOW, Land Rover, US truck, M2 Bradley, M1 Abrams,
+  T-72, T-62, BMP-1, BMP-2, ZSU-23-4 (its gun doesn't turn), Ural truck
+You can get into them like into any vehicle of the game.
+A destroyed one is marked "destroyed" in the menu: call it again and it comes
+back whole.
+Weapons: choose them in the briefing before a mission, or with F7 during one.
+
+
+5 TANKS
+-------
+- In the Abrams, Bradley, T-72, T-62 and BMPs one person drives and shoots. The
+  mouse moves a circle, and the turret swings after it at its own speed.
+- Q changes weapons: the Abrams has its cannon and a machine gun beside it,
+  the Bradley its chain gun, TOW missiles and a machine gun.
+- The bar under the crosshair fills while the gun reloads (4.5 seconds for the
+  big guns). Another display shows the vehicle's health.
+- Turret speed, mouse speed, camera and zoom can be changed: F5 > TANK.
+- F5 menu, TANK page: "Mouse aim" OFF gives the game's own tank controls back.
+  "Mouse speed" and "Controller speed" are set separately.
+
+
+Ammo: the numbers beside the weapon are the rounds loaded / the rounds left.
+Reloading throws nothing away. RELOAD shows up when 10% or less is loaded; you
+can reload before that all the same.
+
+
+6 SANDBOX
+---------
+F6 for the free camera, then F5: place enemy soldiers and vehicles.
+  Enter / left click   Place
+  Left / Right         Vehicle with or without a crew
+  Delete               Remove the one you are looking at
+
+
+7 ONLINE CO-OP
+--------------
+Two players, one PC each, the 15 missions of the Spawner Campaign (not
+the boot camp). Both need this same version and the same mods switched on.
+
+Playing together through Steam - no address, no router settings
+1. Both start the game from Steam.
+2. One player: MULTIPLAYER > ONLINE CO-OP > HOST A GAME. Pick the mission. On the
+   row INVITE choose your friend with left and right and press Enter.
+3. The other one gets the invite in Steam's friends chat and accepts it there,
+   best while in the game's main menu.
+4. When the host sees THE OTHER PLAYER IS HERE: START THE GAME.
+Both need the game in their own Steam account.
+
+Without Steam's invites
+- The host tells the other one the address shown on the host's screen. That one
+  chooses JOIN A GAME, types or pastes it (Ctrl+V) and presses CONNECT.
+- Same home network: if Windows asks about the firewall, allow it on private
+  networks. Over the internet the host's router has to forward UDP port 41700,
+  or a VPN tool puts both PCs in one network.
+
+Who plays whom
+- Player 1 has Bradley and Connors. Player 2 has Foley and Jones, and in
+  mission 2 the Emir: he is a VIP to protect. Player 2 can look through him and
+  tell him to follow or stop, but not play as him.
+- Keys 1 and 2 are your own two soldiers, for both players. Your orders only
+  move your own two.
+- The small panel at the top left is the other player: health and name.
+- Each player hears the sounds from where their own soldier is.
+- If the other one leaves, you play on and get all four, with keys 1 to 4.
+- Esc (Menu on a pad) pauses the game for both. Each player has their own menu:
+  objectives, statistics, options, leaving. Nobody moves the other one's.
+  OPTIONS has what the normal menu has: volumes, keys and key profiles, mouse
+  speed, invert and acceleration, the whole CONTROLLER screen, player tag.
+  Saving and loading are not there yet.
+- A tag shows which soldier the other player controls right now. PLAYER TAG in
+  the pause menu turns it on or off, on your PC only.
+  The game goes on when neither menu is open any more.
+
+Team, briefing, cutscenes
+- On the HOST A GAME screen the host chooses the TEAM (SAS or US Delta Force)
+  and who is player 1 (YOU ARE).
+- Cutscenes play for both. To skip one, both press Esc, Space or Enter (pad: A,
+  B or Menu) once. The vote is shown at the bottom right.
+- The briefing comes up for both. Each player looks through it and changes
+  their own two soldiers; the mission starts when both have pressed READY.
+  All weapons the mission can load are there to choose.
+- F7 (or "Change loadout" in the F5 menu) changes your soldiers' weapons during
+  a mission. The game stands still for both until you are done.
+- F6, the free camera, with teleport and the F5 sandbox: each player has their
+  own. What one places is there for both. (Cheats must be on, as alone.)
+
+Difficulty
+- Enemy hits do half the damage of single player, and one bullet takes a
+  quarter of full health at most. Explosions have no such limit.
+- The co-op screen remembers the last difficulty you hosted with.
+
+Delay
+- Looking around answers at once. Walking and shooting come a little later,
+  because each game waits for the other one's keys: 1 or 2 frames in the same
+  house, about 5 (80 ms) at 80 ms ping. It adjusts by itself, and adds
+  2 or 3 frames while the line stutters.
+
+Two players on one PC: that is MULTIPLAYER > LOCAL CO-OP (split screen), which
+came with DesertStormFix and has nothing to do with the online part.
+
+
+8 GOOD TO KNOW
+--------------
+- Resolution and graphics options are in the launcher that opens before the
+  game. If you change your screen or its resolution, run the setup again and
+  press Update / repair. Do the same after Steam repairs or verifies the game.
+- Load a saved game with the same version of the mod you saved it with, and
+  don't load saves from the Spawner Campaign without the mod.
+- If Discord is running, your status shows the mission you are playing. You can
+  turn that off in the launcher's Detail Settings.
+
+
+9 KNOWN PROBLEMS
+----------------
+- Old saves from the middle of a mission can crash the game while loading, if
+  the mod has changed that mission since. Start the mission again instead.
+- This is a beta. Co-op has only been played by a few people, and not every
+  mission from start to end. Expect problems, and please report them.
+- The invite is answered in Steam's chat or friends window. Steam's overlay
+  inside the game may not open.
+- Not online yet: loading a save together.
+- Both players have the F5 menu, each on their own screen, can call vehicles
+  and aim a tank's turret with the mouse, with their own tank settings. Cheats
+  and going to another mission count for both.
+- A player who drops out can't come back into a running mission.
+- "THE TWO GAMES DIFFERED - BACK IN STEP": the games had drifted apart, and
+  player 2's was put right from the host's. Both stand still for about a second
+  while that happens; then just play on. Please send the logs all the same.
+- "THE MISSION IS OVER FOR THE OTHER PLAYER" or "THE TWO GAMES NO LONGER
+  MATCH": that didn't work. Restart the mission together.
+Reporting: say which mission and what happened, and add DesertStormFix.log from
+the game folder (Steam: right-click the game > Manage > Browse local files). For
+co-op, the one from both PCs. The log stays on your PC unless you send it. It
+can hold Steam names and addresses: look through it before you post it.
+
+
+10 REMOVE
+---------
+Run DesertStormModSetup.exe again and press Remove the mod (Steam Deck: "Remove
+from Steam Deck"). The game goes back
+to how it was. Saved games and your settings in Windows are kept.
+
+On a Steam Deck D3D8.dll and dgVoodoo.conf are left out; Proton does that part.
+What the mod changes: it adds dinput8.dll, D3D8.dll, dgVoodoo.conf and the Mods
+and DesertStormMod folders to the game folder, and changes 4 bytes in
+DesertStorm.exe so it runs on current Windows (on a Steam Deck also the name of
+one file it loads); Remove changes them back. For
+your Windows user only, it sets a compatibility option for the game.
+
+
+11 THE SOURCE CODE
+------------------
+You don't need it to play. It is on the mod's GitHub page:
+  plugin      C++ source of dinput8.dll: tanks, displays, sandbox, co-op
+  Mods        The mission mods as installed. The .lua files can be edited
+  spawner     Scripts that make the mission mods
+  installer   Source of the setup program
+BUILD.md says how to build each part. In short, with Visual Studio 2022
+or newer and its C++ tools, in the plugin folder:
+  cmake -S . -B build-clean -A Win32 -DDS_CLEAN=ON
+  cmake --build build-clean --config RelWithDebInfo
+Then put build-clean\RelWithDebInfo\dinput8.dll into the game folder of an
+installed mod. For co-op, both players need the same version.
+
+
+12 ADVANCED
+-----------
+Start options. In Steam: right-click the game > Properties > General > Launch
+Options. Nobody needs these to play.
+  +testcoop         Two windows on one PC, to try co-op alone
+  +join <address>   Join the host at that address once the menu is up
+
++testcoop adds a row TEST ON THIS PC to MULTIPLAYER > ONLINE CO-OP. It starts a
+second copy of the game that joins as player 2, over the same network code two
+PCs use.
+- First set the display mode to "Windowed" or "Borderless window" in the
+  launcher's settings; it can't work in full screen.
+- Choose the mission in the first window, then START THE GAME.
+- F10 goes from one window to the other. Only the one in front gets your keys,
+  mouse and pad, and only that one makes sound.
+- PRETEND DISTANCE adds the delay of an internet line (ping in ms).
+- Player 2's window saves nothing, writes DesertStormFix-player2.log and closes
+  together with the first.
+Take the option out again when you are done; the row is gone then.
+
+The debug version is the same mod with the test tools left in: that row is always
+there, OPTIONS > CHEATS has a DEVELOPER page, and the log says more. Clean and
+debug versions with the same number can play with each other.
+
+
+13 CREDITS
+----------
+DesertStormFix and PivotalModKit by eSKylezZ (MIT licence), changed for this mod.
+This mod is built on them.
+  https://github.com/eSKylezZ/PivotalFix-ScriptExtender
+Lua by Lua.org, PUC-Rio (MIT licence)
+dgVoodoo 2 by Dege, D3D8.dll unmodified - http://dege.fw.hu/
+Steam invites: steam_api.dll by Valve, unmodified, from the Steamworks SDK
+Controller pictures by Zacksly (CC BY 3.0), cropped and scaled
+  https://zacksly.itch.io - https://creativecommons.org/licenses/by/3.0/
+Button icons by Kenney (CC0) - https://www.kenney.nl
+Licences: licences.txt
+Conflict: Desert Storm belongs to its owners. This mod is not affiliated with or
+endorsed by them, by Valve or by anyone named above.

@@ -1,0 +1,16 @@
+name = Spawner Campaign
+mission = vs_mission1.lua
+mission = vs_mission2.lua
+mission = vs_mission3.lua
+mission = vs_mission4.lua
+mission = vs_mission5a.lua
+mission = vs_mission5b.lua
+mission = vs_mission6.lua
+mission = vs_mission7.lua
+mission = vs_mission8.lua
+mission = vs_mission9.lua
+mission = vs_mission10.lua
+mission = vs_mission11a.lua
+mission = vs_mission11b.lua
+mission = vs_mission12a.lua
+mission = vs_mission12b.lua

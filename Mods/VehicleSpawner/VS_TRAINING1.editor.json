@@ -1,0 +1,18 @@
+{
+ "base": "TRAINING1",
+ "blank": false,
+ "terrains": [],
+ "roads": [],
+ "kits": {},
+ "layers": {},
+ "layer_start": {},
+ "objectives": [],
+ "rules": [],
+ "patrols": {},
+ "objectives_win": false,
+ "base_overrides": {},
+ "briefing": {},
+ "music": {},
+ "multiplayer": {},
+ "tactics": {}
+}

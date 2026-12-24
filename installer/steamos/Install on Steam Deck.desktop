@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install CDS Online Co-op
+Icon=applications-games
+Terminal=false
+Exec=python3 -c "import os,sys,runpy,urllib.parse as u;k=u.unquote(sys.argv.pop(1));k=k[7:] if k.startswith('file://') else k;p=os.path.join(os.path.dirname(k),'steamos','install.py');runpy.run_path(p,run_name='__main__')" %k

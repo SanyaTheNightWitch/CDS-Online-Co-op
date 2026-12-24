@@ -1,0 +1,4 @@
+name = Spawner Boot Camp
+mission = vs_training1.lua
+mission = vs_training2.lua
+mission = vs_training3.lua

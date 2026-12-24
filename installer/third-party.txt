@@ -1,0 +1,40 @@
+CDS ONLINE CO-OP - LICENCES AND CREDITS
+=======================================
+What this mod contains that others made, and under which terms.
+Conflict: Desert Storm itself is not included. It belongs to its owners.
+
+DesertStormFix and PivotalModKit, by eSKylezZ - MIT licence (texts below)
+  https://github.com/eSKylezZ/PivotalFix-ScriptExtender
+  https://github.com/eSKylezZ/PivotalModKit
+  Changed: online co-op, tanks, sandbox and more were added.
+
+Lua 5.4, by Lua.org, PUC-Rio - MIT licence (text below)
+  https://www.lua.org
+
+Controller pictures: "PS5 Button Icons and Controls" and "Xbox Series Button
+Icons and Controls", by Zacksly - CC BY 3.0
+  https://zacksly.itch.io
+  https://creativecommons.org/licenses/by/3.0/
+  Changed: cropped to the controller and scaled.
+
+Button icons: "Input Prompts", by Kenney - CC0 (public domain)
+  https://www.kenney.nl
+  Changed: scaled; the Xbox ones redrawn in darker colours.
+
+dgVoodoo 2, by Dege - only in the setup program, not in the source
+  http://dege.fw.hu/dgVoodoo2/
+  D3D8.dll as published by its author, unmodified. It is included under
+  dgVoodoo's terms for game mods; to use it for anything else, get it from its
+  own site. The setup program writes the settings file dgVoodoo.conf to suit
+  your screen.
+
+steam_api.dll, (c) Valve Corporation, all rights reserved - only in the setup
+program, not in the source
+  https://partner.steamgames.com
+  From the redistributable part of the Steamworks SDK, unmodified, there only
+  for this mod's Steam invites.
+
+Not affiliated with or endorsed by any of the above, by Valve, or by the
+makers and owners of Conflict: Desert Storm. Names and trademarks belong to
+their owners.
+

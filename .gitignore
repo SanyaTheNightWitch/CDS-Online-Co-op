@@ -1,0 +1,14 @@
+# Nothing from the game, no SDKs, no built programs
+*.exe
+*.dll
+*.pdb
+*.sav
+*.log
+*.zip
+*.dmp
+plugin/build*/
+release/
+__pycache__/
+*.pyc
+.vs/
+CMakeUserPresets.json
