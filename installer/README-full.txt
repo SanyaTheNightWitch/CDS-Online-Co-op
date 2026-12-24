@@ -20,6 +20,11 @@ missions: the full game has not been played through yet. Other Linux
 systems aren't tested yet, but you're very welcome to try! Sorry, we don't have
 the time to support them right now, but the source is open, so feel free to adapt
 it for your system.
+The GOG version: we haven't tested it ourselves. One player used the mod with it
+earlier and it was fine, but we haven't tried co-op with it yet. The setup is
+made for the Steam version: if your copy differs, it tells you and changes
+nothing. Steam invites may not work without the game on Steam; joining by
+address (part 7) doesn't need Steam.
 There are no game files in this download; it works with your own copy.
 
 CONTENTS

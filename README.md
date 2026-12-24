@@ -22,6 +22,7 @@ isn't the focus here. You are welcome to try it, but we haven't tested it with t
 |---|---|
 | Windows 11 | Played on a couple of missions, not the full game |
 | Steam Deck (SteamOS) | Played on a couple of missions, not the full game |
+| GOG version of the game | We haven't tested it ourselves. One player used the mod with it earlier and it was fine, but we haven't tried co-op with it yet. The setup is made for the Steam version: if your copy differs, it tells you and changes nothing. Steam invites may not work without the game on Steam; joining by address doesn't need Steam |
 | Other Linux systems | Not tested yet, but you're very welcome to try! Sorry, we don't have the time to support them right now, but the source is open, so feel free to adapt it for your system |
 
 **How far testing has come:** people have only played a couple of missions in co-op so far. Nobody has played the whole campaign through
