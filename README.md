@@ -4,8 +4,11 @@
 
 Version 0.1 beta. This is an unfinished, unofficial fan mod. Expect bugs.
 
-This is networked co-op with Steam invites. It is not split screen and not a local co-op mod: every player has their own
-full screen, their own two soldiers and their own menus.
+The point of this mod is networked co-op with Steam invites: every player has their own full screen, their own two soldiers and their
+own menus.
+
+Local split-screen co-op is in there too (**MULTIPLAYER > LOCAL CO-OP**). It comes from DesertStormFix, which this mod is built on, and
+isn't the focus here. You are welcome to try it, but we haven't tested it with this mod.
 
 ## What you need
 - Your own copy of Conflict: Desert Storm, the **Steam version**. No game files are included here.
@@ -53,7 +56,7 @@ Joining by address also works. Keys, controller layout, tanks, sandbox and known
 
 **From DesertStormFix, which this is built on**
 - Widescreen, sharper HUD and text, right game speed at high frame rates
-- Modern controller support, local split screen, versus, custom missions
+- Modern controller support, local split screen and versus (both not tested with this mod), custom missions
 
 ## Advanced: start options
 Set them in Steam: right-click the game > Properties > General > Launch Options.

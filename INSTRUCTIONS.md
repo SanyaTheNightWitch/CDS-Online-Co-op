@@ -231,8 +231,9 @@ Both need the game in their own Steam account.
   house, about 5 (80 ms) at 80 ms ping. It adjusts by itself, and adds
   2 or 3 frames while the line stutters.
 
-Two players on one PC: that is MULTIPLAYER &gt; LOCAL CO-OP (split screen), which
-came with DesertStormFix and has nothing to do with the online part.
+Two players on one PC: that is MULTIPLAYER &gt; LOCAL CO-OP (split screen). It comes
+with DesertStormFix, which this mod is built on, and isn't the focus here. You
+are welcome to try it, but we haven't tested it with this mod.
 
 ## 8 Good to know
 

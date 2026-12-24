@@ -4,7 +4,8 @@ Version 0.1 beta. Unfinished. Unofficial fan mod.
 
 IN SHORT
 - Play the campaign missions online with a friend, each on your own PC or Steam
-  Deck: invite them through Steam. This is real network play, not split screen.
+  Deck: invite them through Steam. This network play is what the mod is about.
+  Local split-screen co-op is there too, but not tested with this mod.
 - Call tanks, Humvees and other vehicles into any mission of the campaign.
 - Drive tanks alone, with the mouse aiming the turret, like in Battlefield.
 - Pick your squad's weapons freely, before and during a mission.
@@ -211,8 +212,9 @@ Delay
   house, about 5 (80 ms) at 80 ms ping. It adjusts by itself, and adds
   2 or 3 frames while the line stutters.
 
-Two players on one PC: that is MULTIPLAYER > LOCAL CO-OP (split screen), which
-came with DesertStormFix and has nothing to do with the online part.
+Two players on one PC: that is MULTIPLAYER > LOCAL CO-OP (split screen). It comes
+with DesertStormFix, which this mod is built on, and isn't the focus here. You
+are welcome to try it, but we haven't tested it with this mod.
 
 
 8 GOOD TO KNOW
