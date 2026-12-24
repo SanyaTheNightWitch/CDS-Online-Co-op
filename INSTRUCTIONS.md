@@ -145,8 +145,9 @@ Weapons: choose them in the briefing before a mission, or with F7 during one.
 
 ## 5 Tanks
 
-- In the Abrams, Bradley, T-72, T-62 and BMPs one person drives and shoots. The
-  mouse moves a circle, and the turret swings after it at its own speed.
+- In the Abrams, Bradley, T-72, T-62 and BMPs one person drives and shoots, with
+  mouse aim in the style of War Thunder, alone or in co-op. The mouse moves
+  a circle, and the turret swings after it at its own speed.
 - Q changes weapons: the Abrams has its cannon and a machine gun beside it,
   the Bradley its chain gun, TOW missiles and a machine gun.
 - The bar under the crosshair fills while the gun reloads (4.5 seconds for the
@@ -207,7 +208,7 @@ Both need the game in their own Steam account.
   objectives, statistics, options, leaving. Nobody moves the other one's.
   OPTIONS has what the normal menu has: volumes, keys and key profiles, mouse
   speed, invert and acceleration, the whole CONTROLLER screen, player tag.
-  Saving and loading are not there yet.
+  There is no saving in co-op: see part 9.
 - A tag shows which soldier the other player controls right now. PLAYER TAG in
   the pause menu turns it on or off, on your PC only.
   The game goes on when neither menu is open any more.
@@ -258,13 +259,15 @@ are welcome to try it, but we haven't tested it with this mod.
 
 ## 9 Known problems
 
+- No saving in online co-op. It isn't supported or tested, so don't count on it:
+  play a mission through in one go. If you fail it, you start it over. The host
+  can pick any mission, so the ones you finished don't have to be played again.
 - Old saves from the middle of a mission can crash the game while loading, if
   the mod has changed that mission since. Start the mission again instead.
 - This is a beta. People have only played a couple of missions in co-op, not the
   full campaign. Expect problems, and please report them.
 - The invite is answered in Steam's chat or friends window. Steam's overlay
   inside the game may not open.
-- Not online yet: loading a save together.
 - A player who drops out can't come back into a running mission.
 - "THE TWO GAMES DIFFERED - BACK IN STEP": the games had drifted apart, and
   player 2's was put right from the host's. Both stand still for about a second

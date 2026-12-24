@@ -2,6 +2,9 @@
 
 **Play the campaign of *Conflict: Desert Storm* (2002) online with a friend, each on your own PC or Steam Deck.**
 
+![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
+*The same moment on both screens: player 1 on the left, player 2 on the right. Taken with two copies of the game on one PC.*
+
 Version 0.1 beta. This is an unfinished, unofficial fan mod. Expect bugs.
 
 The point of this mod is networked co-op with Steam invites: every player has their own full screen, their own two soldiers and their
@@ -48,8 +51,9 @@ and your saved games are kept.
 
 Joining by address also works.
 
-## Play alone
-**SINGLE PLAYER > CUSTOM CAMPAIGNS > Spawner Campaign** has all 15 missions with the vehicles and the sandbox.
+## Play alone, offline
+No partner needed: **SINGLE PLAYER > CUSTOM CAMPAIGNS > Spawner Campaign** has all 15 missions with the vehicles, the mouse-aimed tanks
+and the sandbox.
 
 | Key | What it does |
 |---|---|
@@ -70,13 +74,26 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 
 **Vehicles and sandbox** (alone or in co-op)
 - Call tanks, Humvees and other vehicles into any mission
-- Drive tanks alone, with the mouse or stick aiming the turret
+- One-person tanks with **War Thunder style mouse aim**: look where you want to shoot, and the turret swings after it at its own speed
+  (works with a stick too)
 - Free camera, and a sandbox to place soldiers and vehicles
 - Wider weapon choice, before and during a mission
 
 **From DesertStormFix, which this is built on**
 - Widescreen, sharper HUD and text, right game speed at high frame rates
 - Modern controller support, local split screen and versus (both not tested with this mod), custom missions
+
+## Known limitations
+- **No saving in online co-op.** It isn't supported or tested, so play each mission through in one go. If you fail it, you start it over.
+  The host can pick any mission, so finished ones don't have to be played again.
+- Two players online, not more.
+- A player who drops out can't come back into a running mission. The other one can play on alone.
+- The full campaign hasn't been played through in co-op yet, so expect problems in some missions.
+- Online co-op has the 15 campaign missions, not the boot camp. Versus is not online.
+- Local split-screen co-op and versus are not tested with this mod.
+- Both players need the same version of the mod.
+
+More in [INSTRUCTIONS.md](INSTRUCTIONS.md#9-known-problems).
 
 ## Advanced: start options
 Set them in Steam: right-click the game > Properties > General > Launch Options.
