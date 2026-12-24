@@ -72,6 +72,12 @@ More on the two-window test is in [INSTRUCTIONS.md](INSTRUCTIONS.md#12-advanced)
 Open an issue with the mission, what happened, and `DesertStormFix.log` from the game folder (for co-op, from both PCs). The mod
 sends no reports by itself. The log can hold Steam names and network addresses, so look through it before you post it in public.
 
+**Low frame rate or stutter?** The log already notes single hitches. If it keeps happening, a frame recording helps a lot:
+1. In the mission, where it runs badly, press **Ctrl + F11**. A line with REC shows that it is recording.
+2. Play on for about 30 seconds, then press **Ctrl + F11** again to stop.
+3. Add the newest `DesertStormFix-frames-....csv` to your report, with your graphics card and screen resolution. It is in the game
+   folder, or in `Documents\DesertStormFix` if the game folder can't be written to.
+
 ## Source and building
 The full source is here. For playing, use the release above. If you would rather build it yourself, or change it,
 [BUILD.md](BUILD.md) shows how, step by step. Valve's `steam_api.dll` and dgVoodoo are not in the source: BUILD.md says where to download

@@ -70,6 +70,7 @@ F5           Trainer menu: call vehicles, cheats, tank settings, missions
 F6           Free camera on and off
 F6, then F5  Sandbox
 F7           Change your squad's weapons during a mission
+Ctrl + F11   Frame recording on and off, for reporting stutter (part 9)
 F11          Frame rate display; in co-op also the ping and who is in the
              game. Press again for one short line, once more to close it
 ```
@@ -268,6 +269,14 @@ Reporting: say which mission and what happened, and add DesertStormFix.log from
 the game folder (Steam: right-click the game &gt; Manage &gt; Browse local files). For
 co-op, the one from both PCs. The log stays on your PC unless you send it. It
 can hold Steam names and addresses: look through it before you post it.
+
+Low frame rate or stutter: the log notes single hitches. If it keeps happening,
+add a frame recording as well:
+1. Where it runs badly, press Ctrl + F11. A line with REC shows it is recording.
+2. Play on for about 30 seconds, then press Ctrl + F11 again to stop.
+3. Send the newest DesertStormFix-frames-....csv too, and say which graphics
+   card and resolution you use. It is in the game folder, or in
+   Documents\DesertStormFix if the game folder can't be written to.
 
 ## 10 Remove
 
