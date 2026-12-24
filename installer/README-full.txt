@@ -15,6 +15,10 @@ You need your own copy of Conflict: Desert Storm, the Steam version.
 Tested only on Windows 11 and on a Steam Deck (SteamOS). Other Linux systems may
 work and you are welcome to try, but there is no guarantee and no support for
 them: if yours needs changes, fork the source and make your own build.
+MADE WITH AI: all of this mod's own code, tests and texts were written by AI
+(Claude, by Anthropic), directed and play tested by a person. The projects it is
+built on and the artwork are their authors' own work, see the credits.
+
 There are no game files in this download; it works with your own copy.
 
 CONTENTS

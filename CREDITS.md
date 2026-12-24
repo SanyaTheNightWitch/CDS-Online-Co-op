@@ -1,5 +1,16 @@
 # Credits and licences
 
+## Contributors to this mod
+- [SanyaTheNightWitch](https://github.com/SanyaTheNightWitch): idea, direction and play testing
+- [Claude](https://claude.com/claude-code), Anthropic's AI: code, automatic tests and documentation
+
+### Made with AI
+All of this mod's own code, tests and texts were written by AI: Claude, by Anthropic, directed and play tested by the owner of this
+repository. The projects it is built on (DesertStormFix, PivotalModKit, Lua) and the artwork are their authors' own work and are not
+covered by this statement.
+
+## Work by others
+
 | Work | By | Licence | In this repository | In the download | Changed |
 |---|---|---|---|---|---|
 | [DesertStormFix / PivotalFix-ScriptExtender](https://github.com/eSKylezZ/PivotalFix-ScriptExtender) | eSKylezZ | MIT | Yes, `plugin/` | Yes | Yes: online co-op, tanks, sandbox and more added |
