@@ -20,6 +20,11 @@ void dslog::Open() {
     while (n > 0 && path[n - 1] != '\\') --n;
     path[n] = '\0';
     strcat_s(path, getenv("DS_PLAYER2") ? "DesertStormFix-player2.log" : "DesertStormFix.log");
+    // The last session's log stays as DesertStormFix-previous.log: after a freeze the game is usually started again before anyone looks.
+    char before[MAX_PATH + 16];
+    strcpy_s(before, path);
+    strcpy_s(before + strlen(before) - 4, 16, "-previous.log");
+    MoveFileExA(path, before, MOVEFILE_REPLACE_EXISTING);   // (fails while another copy of the game writes it)
     g_file = _fsopen(path, "w", _SH_DENYWR);
 }
 

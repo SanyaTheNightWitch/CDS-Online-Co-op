@@ -157,7 +157,32 @@ void __fastcall SetListeners(void* sounds, void*, int count, const float* places
     const int me = features::NetPlayer();
     static const char* const diff = testenv("DS_DIFF");
     if (features::NetPlayers() >= 2 && me >= 0 && me < count && !(diff && strchr(diff, 'e'))) count = 1, places += 3 * me, turns += 3 * me;
+    static const bool tell = testenv("DS_FLAT") != nullptr;
+    static int frames = 0;
+    if (tell && me >= 0 && ++frames % 240 == 0) {
+        const auto away = [&](int p) {   // from the ear to player p's soldier
+            const auto* man = *reinterpret_cast<const uint8_t* const*>(0x60F5B8 + p * 0x478 + 0x310);
+            const auto* inst = man ? *reinterpret_cast<const uint8_t* const*>(man + 0x2C) : nullptr;
+            return inst ? Horizontal(places, reinterpret_cast<const float*>(inst + 0xF4)) : -1.0f;
+        };
+        dslog::Write("Ear: %d listeners, %.0f cm from player 1's soldier, %.0f cm from player 2's, this is player %d", count, away(0), away(1), me + 1);
+    }
     reinterpret_cast<void(__thiscall*)(void*, int, const float*, const float*)>(kSetListeners)(sounds, count, places, turns);
+}
+
+// Shots went missing in a fight. The game asks the sound card how many sounds it can mix; today's Windows answers none, and it
+// falls back to 6 channels for everything (0x55F228). A sound that finds none free is left out, so with two players firing up to
+// one shot in five was silent. The channels are allocated from this number right after (0x55D52F), so more are simply made.
+constexpr uint32_t kCountCall = 0x55D516, kCountChannels = 0x55F1E0;   // thiscall(sound manager)
+constexpr int kOwnUse = 10, kChannels = 32;                            // the first 10 are music, speech and the player's own shot
+void __fastcall CountChannels(uint8_t* sounds) {
+    reinterpret_cast<void(__thiscall*)(void*)>(kCountChannels)(sounds);
+    int& count = *reinterpret_cast<int*>(sounds + 0x38);
+    const int before = count;
+    static const bool old = testenv("DS_OLDCHANNELS") != nullptr;
+    if (*reinterpret_cast<const int*>(sounds + 0xC) == 1 && count < kChannels && !old)   // mixed by Windows, not by the card
+        count = kChannels, *reinterpret_cast<int*>(sounds + 0x3C) = kChannels + kOwnUse;
+    dslog::Write("[ok]   Audio: %d sounds at once (the game: %d)", count, before);
 }
 
 float* __fastcall ListenerPosition(void* mgr, void*, int cam) {
@@ -174,6 +199,7 @@ void features::ApplyAudio() {
     if (done) return;
     patch::ApplyGroup("Audio: positional own gunshots", gen::kAudio);
     if (!patch::HookCall(kSetListenersCall, reinterpret_cast<const void*>(&SetListeners), kSetListeners)) dslog::Write("[fail] Audio: listeners not recognised");
+    if (!patch::HookCall(kCountCall, reinterpret_cast<const void*>(&CountChannels), kCountChannels)) dslog::Write("[fail] Audio: channel count not recognised");
     if ((done = patch::HookCall(kListenerPosCall, &ListenerPosition, kCameraPos)))
         dslog::Write("[ok]   Audio listener keeps the third-person place while aiming");
     else

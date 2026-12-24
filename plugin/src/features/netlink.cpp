@@ -255,11 +255,43 @@ void Press(Input& in) {
         }
     }
 }
+// Test runs: DS_STRAFE=<frame>: from there on, with every weapon in turn (2 s each): sideways, fire, sideways + fire, the same aimed,
+// ahead + fire; the log says how far he got.
+void Strafe(Input& in) {
+    static const int start = testenv("DS_STRAFE") && features::ProbeTest() ? atoi(testenv("DS_STRAFE")) : 0;
+    if (!start || static_cast<int>(g_tick) < start) return;
+    constexpr int kPhase = 120, kPhases = 6;
+    static const char* const names[kPhases] = {"next weapon", "sideways", "fire", "sideways + fire", "sideways + fire, aimed", "ahead + fire"};
+    const int t = static_cast<int>(g_tick) - start, phase = t / kPhase % kPhases, at = t % kPhase, round = t / kPhase / kPhases;
+    memset(&in, 0, sizeof in);
+    auto* soldier = *reinterpret_cast<uint8_t**>(kBlocks + g_me * kBlockSize + 0x310);
+    if (!soldier || !*reinterpret_cast<uint8_t**>(soldier + 0x2C)) return;
+    const float* pos = reinterpret_cast<const float*>(*reinterpret_cast<uint8_t**>(soldier + 0x2C) + 0xF4);
+    static float from[3];
+    if (at == 40) memcpy(from, pos, sizeof from);
+    if (at == kPhase - 10) {
+        auto* gun = reinterpret_cast<uint8_t*(__thiscall*)(void*)>((*reinterpret_cast<uint32_t**>(soldier))[0x74 / 4])(soldier);
+        auto* def = gun ? *reinterpret_cast<uint8_t**>(gun + 0x24) : nullptr;
+        dslog::Write("Strafe: weapon type %d class %d, +C4 %d, %s: %.0f cm in 70 frames, stance %d, aiming %d, busy %d, ammo %u", def ? *reinterpret_cast<int*>(def) : -1, def ? *reinterpret_cast<int*>(def + 0xC0) : -1,
+                     def ? def[0xC4] : -1, names[phase], std::sqrt((pos[0] - from[0]) * (pos[0] - from[0]) + (pos[2] - from[2]) * (pos[2] - from[2])), *reinterpret_cast<int*>(soldier + 0x348),
+                     *reinterpret_cast<int*>(kBlocks + g_me * kBlockSize + 0x364), *reinterpret_cast<int*>(soldier + 0x2674), gun ? reinterpret_cast<uint32_t(__thiscall*)(void*)>(0x4A4AE0)(gun) : 0);
+    }
+    static bool up = false;   // stand up first
+    if (phase == 0 && at == 5) up = *reinterpret_cast<int*>(soldier + 0x348) < 2;
+    if (phase == 0 && up && at >= 10 && at <= 14) in.button[at == 10 ? 0 : at == 14 ? 2 : 1][0] |= 1 << 5, in.button[1][0] |= at < 14 ? 1 << 5 : 0;
+    const bool side = phase == 1 || phase == 3 || phase == 4, fire = phase >= 2;
+    if (side || phase == 5) {
+        const int action = phase == 5 ? 12 : round & 1 ? 9 : 8;
+        in.axes = 1, in.axis[0] = static_cast<uint8_t>(action), in.value[0] = 1.0f, in.button[1][action / 8] |= 1 << action % 8;
+    }
+    if (fire) in.button[1][0] |= 1, in.button[0][0] |= at % 60 == 0, in.button[1][0] &= at % 60 > 55 ? ~1 : ~0, in.button[2][0] |= at % 60 == 56;
+    if (phase == 4 && (at < 6 || at > kPhase - 7)) in.button[1][kAimAction / 8] |= 1 << kAimAction % 8;
+}
 void CaptureAll(Input& in);
 void PackLook(Input& in);
 // Test runs: DS_SPIN=<x>: the mouse turns the view all the time, now one way, now the other. DS_WHEEL=<n>: next weapon every n frames.
 void Capture(Input& in) {
-    CaptureAll(in), Press(in);
+    CaptureAll(in), Press(in), Strafe(in);
     // DS_FLY="<from>-<to>:<bits>,...": the free camera's keys (kCam..., features.h), added up.
     static const char* const fly = features::ProbeTest() ? testenv("DS_FLY") : nullptr;
     for (const char* p = fly; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : nullptr) {
@@ -270,6 +302,13 @@ void Capture(Input& in) {
     static const char *const spin = testenv("DS_SPIN"), *const wheel = testenv("DS_WHEEL");
     if (spin && g_tick > 90) in.mouseX = static_cast<float>(atof(spin)) * std::sin(g_tick * 0.05f), in.turretX = in.mouseX * 0.1f;
     if (wheel && atoi(wheel) > 0 && g_tick > 300 && g_tick % atoi(wheel) == 0) in.wheel = 1;
+}
+// The game divides the mouse's way by the time it took. On the loadout screen time stands nearly still (Freeze in customise.cpp: a
+// ten-thousandth), so a quick movement came out as 800000: the other PC refused that, and both waited for each other for good
+// (Mission 3 to 4 over the internet, 2026-12-24). Such a frame counts as an ordinary one.
+constexpr uint32_t kMouseSample = 0x5381B0, kMouseSampleSite = 0x53873C;
+void __fastcall MouseSample(void* smoother, void*, const int32_t* moved, float seconds) {
+    reinterpret_cast<void(__thiscall*)(void*, const int32_t*, float)>(kMouseSample)(smoother, moved, seconds > 0.0005f ? seconds : 1.0f / 60);
 }
 void CaptureAll(Input& in) {
     if (Bot(in)) return;
@@ -296,6 +335,12 @@ void CaptureAll(Input& in) {
     const uint32_t pad = features::ReadPadAim(block);
     auto put = [&](int m, int a, bool on) { in.button[m][a / 8] = static_cast<uint8_t>((in.button[m][a / 8] & ~(1 << a % 8)) | on << a % 8); };
     put(0, kAimAction, pad & features::kPadAim), put(2, kAimAction, pad & features::kPadAimHold), put(0, kSwitchAction, pad & features::kPadSwitch), put(2, kSwitchAction, pad & features::kPadNoAssist);
+    // Tests: DS_MOUSE=<n>: the mouse moves n counts a frame while the loadout screen is open (hidden copies read no mouse).
+    static const int counts = features::ProbeTest() && testenv("DS_MOUSE") ? atoi(testenv("DS_MOUSE")) : 0;
+    if (counts) {
+        const int32_t moved[2] = {features::CustomiseOpen() && g_tick % 60 < 10 ? counts : 0, 0};
+        MouseSample(reinterpret_cast<void*>(kSmoother), nullptr, moved, *reinterpret_cast<const float*>(*reinterpret_cast<const uint8_t* const*>(0x63C958) + 0xA8));
+    }
     reinterpret_cast<void(__thiscall*)(void*, float*, float*)>(kMouseDelta)(reinterpret_cast<void*>(kSmoother), &in.mouseX, &in.mouseY);
     const int wheel = *reinterpret_cast<const int*>(0x754C2C);
     in.wheel = static_cast<int8_t>((wheel > 0) - (wheel < 0));
@@ -395,6 +440,22 @@ bool Sane(const Input& in) {
     return std::fabs(in.mouseX) < 1e5f && std::fabs(in.mouseY) < 1e5f;
 }
 
+// Never send what the other PC would refuse: it would wait for this frame for good, and this PC for it.
+float Within(float v, float most) { return std::isfinite(v) ? std::clamp(v, -most, most) : 0.0f; }
+void Tidy(Input& in) {
+    const Input was = in;
+    in.mouseX = Within(in.mouseX, 5000.0f), in.mouseY = Within(in.mouseY, 5000.0f);
+    in.turretX = Within(in.turretX, 5000.0f), in.turretY = Within(in.turretY, 5000.0f);
+    in.axes = std::min<decltype(in.axes)>(in.axes, kAxes);
+    for (int i = 0; i < in.axes; ++i) {
+        if (in.axis[i] >= kActions) in.axis[i] = 0, in.value[i] = 0.0f;
+        in.value[i] = Within(in.value[i], 100.0f);
+    }
+    static int told = 0;
+    if (memcmp(&was, &in, sizeof in) && ++told <= 20)
+        dslog::Write("Net: frame %u, impossible values here, corrected: mouse %g %g, turret %g %g, %d axes", g_tick, was.mouseX, was.mouseY, was.turretX, was.turretY, was.axes);
+}
+
 void Send() { SendFrom(0); }
 
 void Adapt(const Packet& p) {
@@ -464,7 +525,12 @@ void Receive() {
         for (uint32_t i = 0; i < p.count; ++i) {
             const uint32_t tick = p.first + i;
             if (tick != g_have[other] || tick >= g_tick + kKeep / 2) continue;   // had it, or a gap
-            if (!Sane(p.input[i])) return;
+            if (!Sane(p.input[i])) {
+                static double told = -1e9;
+                const Input& bad = p.input[i];
+                if (Ms() - told > 2000) told = Ms(), dslog::Write("Net: refused what the other PC sent for its input %d: mouse %g %g, turret %g %g, %d axes", static_cast<int>(i), bad.mouseX, bad.mouseY, bad.turretX, bad.turretY, bad.axes);
+                return;
+            }
             g_inputs[other][tick % kKeep] = p.input[i];
             ++g_have[other];
         }
@@ -911,7 +977,7 @@ void Wait(int other) {
     const double begun = Ms();
     double ms = 0;
     bool escape = true;   // held already when it began: doesn't count
-    double sent = begun;
+    double sent = begun, told = begun + 3000;
     while (g_have[other] <= g_tick && !g_alone) {
         net::Idle(5);
         Receive();
@@ -925,6 +991,11 @@ void Wait(int other) {
         }
         ms = (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart;
         if (ms > 200) net::Pump();
+        if (g_heard && Ms() > told) {   // their packets come, but not the one needed: leave a trace of why
+            told = Ms() + 5000;
+            dslog::Write("Net: still waiting at frame %u: have theirs to %u, ours to %u, they need %u, last packet %.0f ms ago, pause %d at %u, their menu %d, loadout %d, screen %X", g_tick,
+                         g_have[other], g_have[g_me], g_peerNeeds, Ms() - g_lastHeard, g_peerPauseOpen ? 1 : 0, static_cast<uint32_t>(g_peerPauseTick), g_peerMenu ? 1 : 0, features::CustomiseOpen() ? 1 : 0, *reinterpret_cast<const uint32_t*>(0x617C18));
+        }
         net::Waiting(ms, g_tick < 60);
         const bool esc = ms > 1000 && features::GameFocused() && features::KeyHeld(VK_ESCAPE);
         if (esc && !escape) net::GoAlone("YOU PLAY ON ALONE", true);
@@ -1059,6 +1130,7 @@ void Take(int delay) {
     if (SkipPressed() || (Film() && settings::Get().skipCutscenes)) now.cam |= features::kSkipFilm;
     features::ReadScreen(now.ui, now.spot);
     ScreenTest(now);
+    if (features::CustomiseOpen()) now.mouseX = now.mouseY = now.turretX = now.turretY = 0;   // the pointer moves there, not the view
     if (g_folded) {
         now.ui |= g_fold.ui;
         if (!now.spot) now.spot = g_fold.spot;
@@ -1067,6 +1139,7 @@ void Take(int delay) {
         if (!now.wheel) now.wheel = g_fold.wheel;
         if (!now.pause) now.pause = g_fold.pause;
     }
+    Tidy(now);
     uint32_t& have = g_have[g_me];
     g_folded = have > g_tick + delay;
     if (g_folded) g_fold = now;
@@ -1409,7 +1482,20 @@ int __fastcall Play(uint8_t* sound, void*, void* bank, int id, const float* at, 
             }
     }
     if (!bank || !*reinterpret_cast<const uint32_t*>(sound + 0x12E0)) return 0;
+    // The game keeps one channel (9) for "the player's" shots, so they are heard when all others are busy. Online both players'
+    // guns took it: whoever fired first kept it, and the other's shots went missing in a big fight. Here it is this PC's player's.
+    static const bool shared = testenv("DS_OLDCHANNEL") != nullptr;
+    if (from == 0x4A1D93 && !shared && Together() && g_me >= 0 && Whose() == 1 - g_me) sound[0x12E8] = 0;
     const int what = reinterpret_cast<int(__thiscall*)(void*, int)>(0x560A00)(bank, id);
+    if (TellSounds() && from == 0x4A1D93 && Together()) {   // tests: how full is it, and does the shot get a channel?
+        const auto* channel = *reinterpret_cast<const uint8_t* const*>(sound + 0x34);
+        const int pool = sound[0x38];
+        int busy = 0;
+        for (int i = 0; i < pool; ++i) busy += (*reinterpret_cast<const uint32_t*>(channel + (10 + i) * 0x68) & 3) != 0;
+        const bool own = !(*reinterpret_cast<const uint32_t*>(channel + 9 * 0x68) & 3);
+        dslog::Write("Shot: frame %u, player %d, bank sound %s, %d of %d channels busy, kept one %s -> %s", g_tick, Whose() + 1, what ? "there" : "MISSING", busy, pool, own ? "free" : "busy",
+                     busy < pool || (own && sound[0x12E8]) ? "heard" : "DROPPED");
+    }
     return reinterpret_cast<int(__thiscall*)(void*, int, const float*, uint32_t, uint32_t)>(0x55E300)(sound, what, at, range, owner);
 }
 __declspec(naked) void PlayStub() {
@@ -1493,6 +1579,7 @@ bool InstallSpeaking() {
         !patch::Matches(kApiSpeaking, &old, 4)) return false;
     patch::WriteJump(kPlaying, reinterpret_cast<const void*>(&Playing)), patch::WriteJump(kPlay, reinterpret_cast<const void*>(&PlayStub));
     if (!patch::Matches(kPlayFlat, play, sizeof play) || !patch::WriteJump(kPlayFlat, reinterpret_cast<const void*>(&PlayFlatStub)) ||
+        !patch::HookCall(kMouseSampleSite, reinterpret_cast<const void*>(&MouseSample), kMouseSample) ||
         !patch::HookCall(kScopeSite, reinterpret_cast<const void*>(&Scope), kScope)) return false;
     for (const uint32_t site : kHeartSites)
         if (!patch::HookCall(site, reinterpret_cast<const void*>(&HeartStub), kLoop)) return false;

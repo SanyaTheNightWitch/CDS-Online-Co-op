@@ -62,16 +62,16 @@ constexpr uint32_t kObjectManager = 0x63C9A0, kSquadTeam = 0x5F9B94;
 constexpr char kRegKey[] = "SOFTWARE\\Pivotal Games\\Conflict Desert Storm\\Enhancements";
 
 // Our rows: id, text (own hashes answered by CheatsText), choice index read / written.
-enum Row { kInvulnerable, kInfHealth, kInfAmmo, kEnemyAiRow, kRows };
+enum Row { kInvulnerable, kInfHealth, kInfAmmo, kEnemyAiRow, kMoveFire, kRows };
 constexpr uint16_t kFirstId = 0x810;
 constexpr uint32_t kTextBase = 0xC00C0001;
-const char* const kRowText[kRows + 1] = {"INVULNERABLE", "INFINITE HEALTH", "INFINITE AMMO", "ENEMY AI", "DEVELOPER"};
+const char* const kRowText[kRows + 1] = {"INVULNERABLE", "INFINITE HEALTH", "INFINITE AMMO", "ENEMY AI", "SHOOT WHILE MOVING", "DEVELOPER"};
 constexpr uint16_t kDeveloperId = kFirstId + kRows;   // DEVELOPER (developer.cpp, state 0x46)
 constexpr uint32_t kStateDeveloper = 0x46, kPlainDraw = 0x402E60, kPlainCtor = 0x4E4F90;
 
 uint32_t g_unlocked = 0;     // the game's unlock code and Options set-up read this (patched operands)
 bool g_registryUnlocked = false;
-bool g_infHealth = false;
+bool g_infHealth = false, g_moveFire = false;
 ULONGLONG g_noticeUntil = 0;
 void* g_extra[kRows] = {};   // our choice items (pool positions 3.. after create)
 void* g_mission = nullptr;   // MISSION LIST item (pool position 2 as the set-up expects it)
@@ -99,6 +99,7 @@ int RowValue(int row) {
         case kInfHealth: return g_infHealth;
         case kInfAmmo: return Global<int>(kInfAmmoFlag) != 0;
         case kEnemyAiRow: return Global<int>(kEnemyAi) != 0;
+        case kMoveFire: return g_moveFire;
     }
     return 0;
 }
@@ -112,6 +113,7 @@ void SetRow(int row, bool on) {
     switch (row) {
         case kInvulnerable: reinterpret_cast<void(__cdecl*)(int)>(kSetPlayerDamage)(on ? 0 : 1); break;
         case kInfHealth: g_infHealth = on; break;
+        case kMoveFire: g_moveFire = on; break;
         case kInfAmmo: reinterpret_cast<void(__cdecl*)(int)>(kSetInfAmmo)(on ? 1 : 0); break;
         case kEnemyAiRow:
             reinterpret_cast<void(__cdecl*)(int)>(kSetEnemyAi)(on ? 1 : 0);
@@ -120,6 +122,23 @@ void SetRow(int row, bool on) {
             break;
     }
     dslog::Write("Cheats: %s %s", kRowText[row], on ? "on" : "off");
+}
+
+// SHOOT WHILE MOVING. Every weapon type says whether it fires while its man moves (+0xEC): machine guns, sniper rifles and
+// launchers don't, the shot just doesn't come (0x4A4CE0, "is he moving?" at 0x4A4CF7). Switched on, a player's own soldier may
+// always. Off = the original game; enemies and the rest of the squad keep the rule. Remembered; online the host's choice counts.
+constexpr uint32_t kMoving = 0x4CA120, kMovingSite = 0x4A4CF7;
+int __fastcall MovingToFire(uint8_t* man) {
+    if (g_moveFire && At<int>(man, 4) == 1 && At<void*>(man, 0x23C0)) return 0;
+    return reinterpret_cast<int(__thiscall*)(void*)>(kMoving)(man);
+}
+void RememberMoveFire() {
+    if (features::NetPlayers() >= 2 && features::NetPlayer() != 0) return;   // a guest plays by the host's
+    HKEY key;
+    if (RegCreateKeyExA(HKEY_LOCAL_MACHINE, kRegKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) return;
+    const DWORD v = g_moveFire;
+    RegSetValueExA(key, "ShootWhileMoving", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&v), sizeof v);
+    RegCloseKey(key);
 }
 
 void SaveUnlocked() {
@@ -200,7 +219,10 @@ int __fastcall Update(void* screen, void*) {
             if (id == 0x80D) reinterpret_cast<void(__cdecl*)(int)>(kSetTrooper)(At<uint16_t>(item, 0x26));
             else if (id == 0x80E) reinterpret_cast<void(__cdecl*)(int)>(kSetEnemyZero)(At<int8_t>(item, 0x24) > 0);
             else if (id == 0x80F) reinterpret_cast<void(__cdecl*)(int)>(kSetState)(8);
-            else SetRow(id - kFirstId, At<uint8_t>(item, 0x24) != 0);
+            else {
+                SetRow(id - kFirstId, At<uint8_t>(item, 0x24) != 0);
+                if (id - kFirstId == kMoveFire) RememberMoveFire();
+            }
         }
     }
     if (reinterpret_cast<int(__cdecl*)(int)>(kBackPressed)(0)) reinterpret_cast<void(__cdecl*)(int)>(kSetState)(4);
@@ -350,7 +372,7 @@ bool features::CheatsActive() {
 
 namespace {
 int RowNamed(const char* name) {
-    static const char* const kNames[kRows] = {"invulnerable", "infinite_health", "infinite_ammo", "enemy_ai"};
+    static const char* const kNames[kRows] = {"invulnerable", "infinite_health", "infinite_ammo", "enemy_ai", "shoot_moving"};
     for (int i = 0; i < kRows; ++i)
         if (strcmp(name, kNames[i]) == 0) return i;
     return -1;
@@ -365,7 +387,10 @@ bool features::CheatOn(const char* name) {
 bool features::SetCheat(const char* name, bool on) {
     const int row = RowNamed(name);
     if (row < 0) return false;
-    if ((RowValue(row) != 0) != on) SetRow(row, on);
+    if ((RowValue(row) != 0) != on) {
+        SetRow(row, on);
+        if (row == kMoveFire) RememberMoveFire();
+    }
     return true;
 }
 
@@ -392,6 +417,11 @@ void features::ApplyCheats() {
     DWORD v = 0, size = sizeof v;
     if (RegGetValueA(HKEY_LOCAL_MACHINE, kRegKey, "CheatsUnlocked", RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS || v)
         g_unlocked = 1, g_registryUnlocked = true;   // unlocked from the start: the free camera and the sandbox need it
+
+    if (patch::HookCall(kMovingSite, reinterpret_cast<const void*>(&MovingToFire), kMoving)) {
+        size = sizeof v;
+        if (RegGetValueA(HKEY_LOCAL_MACHINE, kRegKey, "ShootWhileMoving", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS) g_moveFire = v != 0;
+    } else dslog::Write("[fail] Cheats: shoot while moving");
 
     for (uint32_t site : kFlagOperands) {
         const uint32_t game = kGameFlag;

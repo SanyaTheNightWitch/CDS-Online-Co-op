@@ -101,6 +101,8 @@ CONTROLLER (CONTROLS &gt; CONTROLLER in the game's menu)
   Hold View + D-pad up   trainer menu, or the sandbox while the free camera is on
       (PlayStation: Share, Steam Deck: View.) D-pad chooses, A does it, X sends away or removes, B closes.
       The loadout is there too: CHEATS page, Change loadout.
+      Machine guns and sniper rifles only fire standing still, as in the
+      original. CHEATS page, Shoot while moving, changes that.
   Both sticks pressed    free camera on and off
 ```
 
