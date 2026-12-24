@@ -16,10 +16,6 @@ Tested only on Windows 11 and on a Steam Deck (SteamOS), and only on a couple of
 missions: the full game has not been played through yet. Other Linux systems may
 work and you are welcome to try, but there is no guarantee and no support for
 them: if yours needs changes, fork the source and make your own build.
-MADE WITH AI: all of this mod's own code, tests and texts were written by AI
-(Claude, by Anthropic), directed and play tested by a person. The projects it is
-built on and the artwork are their authors' own work, see the credits.
-
 There are no game files in this download; it works with your own copy.
 
 CONTENTS
@@ -321,3 +317,7 @@ Button icons by Kenney (CC0) - https://www.kenney.nl
 Licences: licences.txt
 Conflict: Desert Storm belongs to its owners. This mod is not affiliated with or
 endorsed by them, by Valve or by anyone named above.
+
+MADE WITH AI: all of this mod's own code, tests and texts were written by AI
+(Claude, by Anthropic), directed and play tested by a person. The projects it is
+built on and the artwork are their authors' own work, see above.

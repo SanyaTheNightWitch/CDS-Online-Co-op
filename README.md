@@ -7,11 +7,6 @@ Version 0.1 beta. This is an unfinished, unofficial fan mod. Expect bugs.
 This is networked co-op with Steam invites. It is not split screen and not a local co-op mod: every player has their own
 full screen, their own two soldiers and their own menus.
 
-## Made with AI
-All of this mod's own code, tests and texts were written by AI: Claude, by Anthropic, directed and play tested by the owner of this
-repository. The projects it is built on (DesertStormFix, PivotalModKit, Lua) and the artwork are their authors' own work and are not
-covered by this statement.
-
 ## What you need
 - Your own copy of Conflict: Desert Storm, the **Steam version**. No game files are included here.
 - For co-op, two people who both own the game and have the same version of this mod.
@@ -90,3 +85,8 @@ Built on **DesertStormFix** and **PivotalModKit** by [eSKylezZ](https://github.c
 
 The mod's own code is under the [MIT licence](LICENSE). Conflict: Desert Storm belongs to its owners. This project is not
 affiliated with or endorsed by them, or by Valve.
+
+## Made with AI
+All of this mod's own code, tests and texts were written by AI: Claude, by Anthropic, directed and play tested by the owner of this
+repository. The projects it is built on (DesertStormFix, PivotalModKit, Lua) and the artwork are their authors' own work and are not
+covered by this statement.
