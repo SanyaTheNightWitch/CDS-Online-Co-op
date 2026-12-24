@@ -22,7 +22,7 @@ isn't the focus here. You are welcome to try it, but we haven't tested it with t
 |---|---|
 | Windows 11 | Played on a couple of missions, not the full game |
 | Steam Deck (SteamOS) | Played on a couple of missions, not the full game |
-| Other Linux systems | Not tested yet, but you're very welcome to try! We can't promise it works, as we only have Windows and a Steam Deck to test on. If you get it running, or find a fix, we'd love to hear about it |
+| Other Linux systems | Not tested yet, but you're very welcome to try! Sorry, we don't have the time to support them right now, but the source is open, so feel free to adapt it for your system |
 
 **How far testing has come:** people have only played a couple of missions in co-op so far. Nobody has played the whole campaign through
 with this mod yet, so some missions may have problems we don't know about. If you find one, please [report it](#reporting-a-problem).

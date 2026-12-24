@@ -17,9 +17,9 @@ IN SHORT
 You need your own copy of Conflict: Desert Storm, the Steam version.
 Tested only on Windows 11 and on a Steam Deck (SteamOS), and only on a couple of
 missions: the full game has not been played through yet. Other Linux
-systems aren't tested yet, but you're very welcome to try! We can't promise it
-works, as we only have Windows and a Steam Deck to test on. If you get it
-running, or find a fix, we'd love to hear about it on the mod's GitHub page.
+systems aren't tested yet, but you're very welcome to try! Sorry, we don't have
+the time to support them right now, but the source is open, so feel free to adapt
+it for your system.
 There are no game files in this download; it works with your own copy.
 
 CONTENTS
