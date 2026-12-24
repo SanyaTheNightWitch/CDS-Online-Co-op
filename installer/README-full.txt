@@ -298,9 +298,8 @@ PCs use.
   together with the first.
 Take the option out again when you are done; the row is gone then.
 
-The debug version is the same mod with the test tools left in: that row is always
-there, OPTIONS > CHEATS has a DEVELOPER page, and the log says more. Clean and
-debug versions with the same number can play with each other.
+Working on the mod yourself? BUILD.md on the GitHub page says how to build a debug
+version with the test tools and a longer log.
 
 
 13 CREDITS

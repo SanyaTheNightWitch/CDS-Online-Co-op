@@ -50,20 +50,12 @@ Joining by address also works. Keys, controller layout, tanks, sandbox and known
 - Widescreen, sharper HUD and text, right game speed at high frame rates
 - Modern controller support, local split screen, versus, custom missions
 
-## Two downloads
-| | For | Difference |
-|---|---|---|
-| `CDS-Online-Co-op-0.1-beta.zip` | Players | No test tools. Keeps a log, with crashes and hitches |
-| `CDS-Online-Co-op-0.1-beta-debug.zip` | Testers and modders | Adds TEST ON THIS PC (two windows on one PC), the DEVELOPER page and a longer log |
-
-The two can play with each other.
-
 ## Advanced: start options
 Set them in Steam: right-click the game > Properties > General > Launch Options.
 
 | Option | What it does |
 |---|---|
-| `+testcoop` | Adds **TEST ON THIS PC** to the ONLINE CO-OP page of the normal version. It starts a second copy of the game as player 2, over the same network code two PCs use. Set the display mode to windowed or borderless first; F10 switches windows |
+| `+testcoop` | Adds **TEST ON THIS PC** to the ONLINE CO-OP page. It starts a second copy of the game as player 2, over the same network code two PCs use. Set the display mode to windowed or borderless first; F10 switches windows |
 | `+join <address>` | Joins the host at that address once the main menu is up |
 
 More on the two-window test is in [INSTRUCTIONS.md](INSTRUCTIONS.md#12-advanced).
