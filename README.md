@@ -7,8 +7,8 @@
 
 Version 0.1 beta. This is an unfinished, unofficial fan mod. Expect bugs.
 
-The point of this mod is networked co-op with Steam invites: every player has their own full screen, their own two soldiers and their
-own menus.
+The point of this mod is networked co-op, with **Steam invites**, over your **home network (LAN)** or by **IP address**. Every player has
+their own full screen, their own two soldiers and their own menus.
 
 Local split-screen co-op is in there too (**MULTIPLAYER > LOCAL CO-OP**). It comes from DesertStormFix, which this mod is built on, and
 isn't the focus here. You are welcome to try it, but we haven't tested it with this mod.
@@ -46,11 +46,23 @@ To remove the mod, run the setup again and press **Remove the mod**, or use **Re
 and your saved games are kept.
 
 ## Play together
+Pick whichever way suits you. Both players need the same version of the mod.
+
+### With a Steam invite
+Nothing to set up, no address and no router settings.
 1. One player: **MULTIPLAYER > ONLINE CO-OP > HOST A GAME**, pick a mission, choose a friend on the **INVITE** row, press Enter.
 2. The other accepts the invite in Steam's chat, best while in the game's main menu.
 3. The host presses **START THE GAME**.
 
-Joining by address also works.
+### On the same network (LAN) or by IP address
+No Steam invite needed.
+1. One player: **MULTIPLAYER > ONLINE CO-OP > HOST A GAME** and pick a mission. The host's screen shows an address.
+2. The other: **MULTIPLAYER > ONLINE CO-OP > JOIN A GAME**, type or paste (Ctrl+V) that address and press **CONNECT**.
+3. The host presses **START THE GAME**.
+
+- **Same home network:** if Windows asks about the firewall, allow the game on private networks.
+- **Over the internet:** the host's router has to forward **UDP port 41700**, or use a VPN tool that puts both PCs in one network. Only
+  give your address to people you trust.
 
 ## Play alone, offline
 No partner needed: **SINGLE PLAYER > CUSTOM CAMPAIGNS > Spawner Campaign** has all 15 missions with the vehicles, the mouse-aimed tanks
@@ -69,7 +81,7 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 ## What it does
 **Online co-op**
 - The 15 campaign missions for two players, two soldiers each, with Windows and Steam Deck together
-- Steam invites, or joining by address
+- Three ways to connect: Steam invites, LAN, or an IP address over the internet
 - Shared briefing, cutscenes, pause and objectives map; each player has their own menu, trainer and loadout
 - Both games are compared all the time and put back in step if they ever differ
 
