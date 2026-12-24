@@ -102,26 +102,32 @@ CONTROLLER (CONTROLS &gt; CONTROLLER in the game's menu)
       (PlayStation: Share, Steam Deck: View.) D-pad chooses, A does it, X sends away or removes, B closes.
       The loadout is there too: CHEATS page, Change loadout.
   Both sticks pressed    free camera on and off
-  The keys for these are shown in the top left corner for a few seconds when a mission starts.
-  In a tank: LT gun sight, RT fire, RB next gun.
-  On that screen: other layouts (CLASSIC = as the game came), AIM: HOLD or PRESS ON / OFF, every button by itself.
-  AIM ASSIST on that screen: NONE, LOW, MEDIUM (as it comes) or HIGH. Near an enemy your soldier has seen, the stick
-  turns the view more slowly and draws a little towards him; the mouse gets no such help. By itself the game also turns
-  your soldier to his target whenever you don't look around, with mouse or pad. NONE switches that off too: the view stays
-  where you left it. Only the target buttons (D-pad left / right, RB) still turn you to an enemy, once for each press.
-  LOOK SENSITIVITY and the gyro now count while aiming too; before, they only did while walking.
 ```
 
-MENUS AND STATISTICS
+- The keys for the menus are shown in the top left corner for a few seconds
+  when a mission starts.
+- In a tank: LT gun sight, RT fire, RB next gun.
+- The CONTROLLER screen has other layouts (CLASSIC = as the game came), AIM:
+  HOLD or PRESS ON / OFF, and every button by itself.
+- AIM ASSIST there: NONE, LOW, MEDIUM (as it comes) or HIGH. Near an enemy
+  your soldier has seen, the stick turns the view more slowly and draws a
+  little towards him; the mouse gets no such help. By itself the game also
+  turns your soldier to his target whenever you don't look around, with mouse
+  or pad. NONE switches that off too: only the target buttons (D-pad left /
+  right, RB) still turn you to an enemy, once for each press.
+- LOOK SENSITIVITY and the gyro count while aiming too.
 
-```text
-  Music and FX volume, mouse sensitivity and INVERT are kept between starts. The game itself only stored them inside saved
-  games; loading a save no longer changes them. F11, the versus match and the co-op difficulty are kept too.
-  MAIN MENU > MULTIPLAYER holds ONLINE CO-OP, LOCAL CO-OP (split screen) and VERSUS.
-  The mouse works on the < and > beside a setting, in the briefing and on the CONTROLLER screen.
-  MAIN MENU > STATISTICS: shots, hits, kills, times hit and more for each soldier, for the last mission and for all
-  missions since this version. Versus isn't counted.
-```
+**MENUS AND STATISTICS**
+
+- Volumes, mouse sensitivity, INVERT, F11, the versus match and the co-op
+  difficulty are kept between starts. Loading a saved game no longer changes
+  them.
+- MAIN MENU &gt; MULTIPLAYER holds ONLINE CO-OP, LOCAL CO-OP (split screen) and
+  VERSUS. The last two are not tested with this mod.
+- The mouse works on the &lt; and &gt; beside a setting, in the briefing and on the
+  CONTROLLER screen.
+- MAIN MENU &gt; STATISTICS: shots, hits, kills, times hit and more for each
+  soldier, for the last mission and for all missions. Versus isn't counted.
 
 ## 4 Vehicles and weapons
 
@@ -168,7 +174,8 @@ F6 for the free camera, then F5: place enemy soldiers and vehicles.
 Two players, one PC each, the 15 missions of the Spawner Campaign (not
 the boot camp). Both need this same version and the same mods switched on.
 
-Playing together through Steam - no address, no router settings
+**Playing together through Steam**
+
 1. Both start the game from Steam.
 2. One player: MULTIPLAYER &gt; ONLINE CO-OP &gt; HOST A GAME. Pick the mission. On the
    row INVITE choose your friend with left and right and press Enter.
@@ -216,6 +223,9 @@ Both need the game in their own Steam account.
   All weapons the mission can load are there to choose.
 - F7 (or "Change loadout" in the F5 menu) changes your soldiers' weapons during
   a mission. The game stands still for both until you are done.
+- Both players have the F5 menu, each on their own screen, can call vehicles
+  and aim a tank's turret with the mouse, with their own tank settings. Cheats
+  and going to another mission count for both.
 - F6, the free camera, with teleport and the F5 sandbox: each player has their
   own. What one places is there for both. (Cheats must be on, as alone.)
 
@@ -255,9 +265,6 @@ are welcome to try it, but we haven't tested it with this mod.
 - The invite is answered in Steam's chat or friends window. Steam's overlay
   inside the game may not open.
 - Not online yet: loading a save together.
-- Both players have the F5 menu, each on their own screen, can call vehicles
-  and aim a tank's turret with the mouse, with their own tank settings. Cheats
-  and going to another mission count for both.
 - A player who drops out can't come back into a running mission.
 - "THE TWO GAMES DIFFERED - BACK IN STEP": the games had drifted apart, and
   player 2's was put right from the host's. Both stand still for about a second

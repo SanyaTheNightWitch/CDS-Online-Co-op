@@ -27,19 +27,39 @@ with this mod yet, so some missions may have problems we don't know about. If yo
 ## Install
 The ready-made release is the recommended way; you don't have to build anything.
 
+**Windows**
 1. Download `CDS-Online-Co-op-0.1-beta.zip` from [Releases](../../releases) and unzip it.
-2. Windows: close the game, run `DesertStormModSetup.exe`, press **Install**. Windows may warn that the program isn't signed.
-   Steam Deck: in desktop mode, double-click **Install on Steam Deck**.
+2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the game by itself. Windows may warn that the program
+   isn't signed: **More info > Run anyway**.
 3. Start the game from Steam as usual.
 
-The same program removes the mod again and puts the game back to how it was.
+**Steam Deck**
+1. Hold the power button, choose **Switch to Desktop**, download the same zip and extract it.
+2. Double-click **Install on Steam Deck** in the unpacked folder.
+3. Go back to Gaming Mode and start the game as usual.
+
+To remove the mod, run the setup again and press **Remove the mod**, or use **Remove from Steam Deck**. The game goes back to how it was,
+and your saved games are kept.
 
 ## Play together
 1. One player: **MULTIPLAYER > ONLINE CO-OP > HOST A GAME**, pick a mission, choose a friend on the **INVITE** row, press Enter.
 2. The other accepts the invite in Steam's chat, best while in the game's main menu.
 3. The host presses **START THE GAME**.
 
-Joining by address also works. Keys, controller layout, tanks, sandbox and known problems are in [INSTRUCTIONS.md](INSTRUCTIONS.md).
+Joining by address also works.
+
+## Play alone
+**SINGLE PLAYER > CUSTOM CAMPAIGNS > Spawner Campaign** has all 15 missions with the vehicles and the sandbox.
+
+| Key | What it does |
+|---|---|
+| F5 | Trainer menu: vehicles, cheats, tank settings, missions |
+| F6 | Free camera; F5 while it is on opens the sandbox |
+| F7 | Change your squad's weapons |
+| F11 | Frame rate, and ping in co-op |
+
+On a controller, hold View (Share) and press D-pad up for the trainer. Everything else, with the full controller layout, tanks and known
+problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 
 ## What it does
 **Online co-op**
