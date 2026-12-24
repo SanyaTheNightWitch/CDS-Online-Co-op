@@ -1,5 +1,20 @@
 # Changes
 
+## 0.22 beta
+Both players need this version: 0.22 does not join 0.21.
+
+New
+- Mini map: the level's map turns inside the compass. Soldiers are arrows that show where they look, open objectives are numbered, and the name and distance of the nearest one is under it
+- Mini map zoom: M steps through 30 m, 50 m (the default), 80 m and as far as the radar sees. On a controller: hold View (Share) and press D-pad down. Your choice is kept
+- Hold breath and mini map zoom can be put on any key or mouse button (KEY ASSIGNMENT, page COMBAT) and any controller button (CONTROLLER screen). Hold breath stays on X and the left stick's press; the CLASSIC layout has no button for it until you choose one, as its left stick press zooms
+
+Fixed
+- M1 Abrams: using the coaxial machine gun took the roof .50 cal away from the gunner. They are two separate guns now, which can fire at the same time, and the coax does not run out of ammunition
+- M2 Bradley: the coax no longer depends on another vehicle being free
+
+Changed
+- The installer now names its product and version properly in Windows. Some antivirus programs flag it; the README explains why we believe these are false positives, and how to check
+
 ## 0.21 beta
 Both players need this version: 0.21 does not join 0.2.
 

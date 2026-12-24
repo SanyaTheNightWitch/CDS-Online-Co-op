@@ -81,6 +81,7 @@ void Init() {
     features::ApplyFollowers();
     stats::Apply();
     features::ApplyMarksman();
+    features::ApplyMiniMap();
     features::ApplyTooltips();
     features::ApplyRumble();
     features::ApplyMods();

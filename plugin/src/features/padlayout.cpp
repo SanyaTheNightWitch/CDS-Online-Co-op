@@ -21,6 +21,8 @@
 #include "core/log.h"
 #include "features/features.h"
 
+void GiveBreathTo(padlayout::Layout& l);
+
 namespace {
 constexpr uint32_t kBindingTable = 0x60687C, kActionNames = 0x5EC2B8;
 constexpr const char* kKey = "SOFTWARE\\Pivotal Games\\Conflict Desert Storm\\Enhancements";
@@ -142,7 +144,7 @@ void Load() {
             padlayout::Layout custom;
             if (RegGetValueA(HKEY_LOCAL_MACHINE, kKey, name, RRF_RT_REG_BINARY, nullptr, &custom, &size) ==
                     ERROR_SUCCESS && size == sizeof custom)
-                g_layout[p] = custom;
+                g_layout[p] = custom, GiveBreathTo(g_layout[p]);
         }
     }
 }
@@ -154,6 +156,16 @@ padlayout::Context padlayout::ContextOf(int a) {
     if (a >= 44 && a <= 51) return Context::Inventory;   // INVENTORY_UP .. GIVE_TAKE_AMMO
     if (a >= 54) return Context::None;                   // cutscenes, objectives screen, menus, PC-only keys
     return Context::OnFoot;
+}
+
+// Hold breath is on the left stick's press, where that is free (not in CLASSIC); also in a player's own layout from before 0.22.
+void GiveBreathTo(padlayout::Layout& l) {
+    constexpr int kLeftStick = 9;
+    if (padlayout::ButtonOf(l, padlayout::kBreath) >= 0) return;
+    for (int a = 0; a < padlayout::kActions; ++a)
+        for (int32_t e : l.entry[a])
+            if (padlayout::ContextOf(a) == padlayout::Context::OnFoot && Type(e) == kButton && (e & 0xFFFF) == kLeftStick) return;
+    l.entry[padlayout::kBreath][0] = kButton << 16 | kLeftStick;
 }
 
 padlayout::Layout padlayout::Make(Preset preset) {
@@ -184,6 +196,7 @@ padlayout::Layout padlayout::Make(Preset preset) {
                     if (c < 12) e = kAxis << 16 | (c < 6 ? c + 6 : c - 6);
                 }
     }
+    GiveBreathTo(l);
     return l;
 }
 

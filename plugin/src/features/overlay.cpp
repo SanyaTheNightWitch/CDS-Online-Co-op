@@ -365,6 +365,12 @@ void overlay::QueueScreenQuad(void* texture, const float (&c)[4][2], float u0, f
                                      {c[3][0] - 0.5f, c[3][1] - 0.5f, 0, 1, col, u1, v1}}});
 }
 
+void overlay::QueueScreenShape(void* texture, const float (&c)[4][2], const float (&uv)[4][2], uint32_t argb) {
+    Queued q{-1, texture, {}};
+    for (int i = 0; i < 4; ++i) q.quad[i] = {c[i][0] - 0.5f, c[i][1] - 0.5f, 0, 1, argb, uv[i][0], uv[i][1]};
+    g_queue.push_back(q);
+}
+
 void overlay::QueueScreenRect(float x, float y, float w, float h, uint32_t argb) {
     x -= 0.5f, y -= 0.5f;
     g_queue.push_back({-1, nullptr, {{x, y, 0, 1, argb, 0, 0}, {x + w, y, 0, 1, argb, 1, 0},

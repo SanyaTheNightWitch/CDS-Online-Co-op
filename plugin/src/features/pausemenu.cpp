@@ -94,11 +94,11 @@ void Go(int page) {
 
 // ---- KEY ASSIGNMENT: the game's own table of actions and its own functions, as on its screen (0x446280 .. 0x4465E0) ----
 struct KeyAction { int action, list; uint32_t text; int partner, group; uint32_t devices; };
-constexpr uint32_t kActionTable = 0x5EA5B0, kTable = 0x60687C;
+constexpr uint32_t kTable = 0x60687C;
 constexpr uint32_t kListNames[kKeyPages] = {0x5EB9A68D, 0x7BB260C, 0x71115093, 0x8284D6C};
 std::vector<int> KeyRows(int list) {   // their places in the table
     std::vector<int> rows;
-    const auto* t = reinterpret_cast<const KeyAction*>(kActionTable);
+    const auto* t = static_cast<const KeyAction*>(features::KeyActions());
     for (int i = 0; i < 80 && t[i].action != 0x50; ++i)
         if (t[i].list == list) rows.push_back(i);
     return rows;
@@ -115,7 +115,7 @@ std::string KeysOf(int action) {
     return s.empty() ? "-" : s;
 }
 void AskKey(int row) {
-    const uint32_t devices = reinterpret_cast<const KeyAction*>(kActionTable)[row].devices & 5;   // keys, mouse buttons
+    const uint32_t devices = static_cast<const KeyAction*>(features::KeyActions())[row].devices & 5;   // keys, mouse buttons
     if (!devices) return;
     reinterpret_cast<void(__cdecl*)(uint32_t)>(0x539BB0)(devices), g_waitKey = true, g_note.clear();
 }
@@ -132,7 +132,7 @@ void TakeKey(int row) {   // the answer, once everything is let go
     int any = 0;
     reinterpret_cast<void(__thiscall*)(void*, int, uint32_t)>(0x446400)(&any, row, code);
     KeepKeys();
-    const auto& a = reinterpret_cast<const KeyAction*>(kActionTable)[row];
+    const auto& a = static_cast<const KeyAction*>(features::KeyActions())[row];
     dslog::Write("Pause: action %d gets key %X: %s", a.action, code, KeysOf(a.action).c_str());
 }
 
@@ -325,7 +325,8 @@ std::string RowText(int row) {
     }
 }
 std::string GameName(uint32_t hash) {
-    const char* t = features::GameText(hash);
+    const char* t = features::ControlsText(hash);
+    if (!t) t = features::GameText(hash);
     return t ? t : "?";
 }
 
@@ -360,7 +361,7 @@ void Draw() {
         g_areas.push_back({kBackSpot, W / 2 - t / 2, foot - line, t, line * 1.4f});
     } else if (g_page == kKeys) {
         const std::vector<int> keys = KeyRows(g_keyPage);
-        const auto* t = reinterpret_cast<const KeyAction*>(kActionTable);
+        const auto* t = static_cast<const KeyAction*>(features::KeyActions());
         const int n = static_cast<int>(keys.size()) + 2, row = g_rowOf[kKeys];
         const float step = std::min(rowH * 0.8f, (foot - line * 2.6f - top) / static_cast<float>(n));
         for (int i = 0; i < n; ++i) {

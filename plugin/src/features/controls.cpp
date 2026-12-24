@@ -175,6 +175,7 @@ bool ApplyProfile(int set, int n) {
     int32_t* data = BindingSet(set);
     if (!data || !ReadProfile(n, p)) return false;
     for (int a = 0; a < kActions; ++a) {
+        if ((a == padlayout::kBreath || a == padlayout::kMapZoom) && p[a][0] < 0 && p[a][1] < 0 && p[a][2] < 0) continue;   // from before 0.22: as it is
         int32_t keep[kBindSlots];
         int count = 0;
         for (int k = 0; k < kBindSlots; ++k)
@@ -301,7 +302,7 @@ struct ActionRow {
 const ActionRow kOnFootRows[] = {
     {20, "Aim"}, {0, "Fire"}, {2, "Action / use"}, {5, "Stand / crouch / prone"}, {4, "Go"}, {43, "Weapons (hold)"},
     {26, "Orders (hold)"}, {18, "Switch target"}, {16, "Previous target"}, {17, "Next target"}, {1, "Next soldier"},
-    {3, "Previous soldier"}, {25, "Zoom"}, {7, "Objectives"}, {6, "Pause"},
+    {3, "Previous soldier"}, {25, "Zoom"}, {padlayout::kBreath, "Hold breath"}, {padlayout::kMapZoom, "Mini map zoom (or View + Down)"}, {7, "Objectives"}, {6, "Pause"},
 };
 const ActionRow kOrderRows[] = {
     {27, "Previous order"}, {28, "Next order"}, {29, "Follow me"}, {30, "Hold position"}, {31, "Advance"},
@@ -798,6 +799,8 @@ const char* features::ControlsText(uint32_t hash) {
         case kTextKbm: return "KEYBOARD & MOUSE";
         case kTextController: return "CONTROLLER";
         case kTextProfiles: return "PROFILES";
+        case kTextBreath: return "Hold breath";
+        case kTextMapZoom: return "Mini map zoom";
         default: break;
     }
     if (hash >= kTextProfile0 && hash < kTextProfile0 + kProfiles) {

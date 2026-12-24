@@ -22,6 +22,8 @@ The same text is in the download as `README.txt`. What the mod is and what it wa
 2. Close the game and run DesertStormModSetup.exe.
    Windows may say it doesn't recognise the program, because it isn't signed.
    Only continue if you trust who gave it to you: More info &gt; Run anyway.
+   Some antivirus programs flag the installer. We believe these are false
+   positives: part 9, "Antivirus warnings", says why and how to check.
 3. It finds the game by itself. Press Install.
 4. Start the game from Steam as usual.
 
@@ -70,6 +72,8 @@ F5           Trainer menu: call vehicles, cheats, tank settings, missions
 F6           Free camera on and off
 F6, then F5  Sandbox
 X (hold)     Hold your breath in a sniper scope: the sway almost stops
+M            Zoom the mini map: 30 m, 50 m, 80 m, as far as the radar sees
+             X and M can be changed: KEY ASSIGNMENT, page COMBAT
 F7           Change your squad's weapons during a mission
 Ctrl + F11   Frame recording on and off, for reporting stutter (part 9)
 F11          Frame rate display; in co-op also the ping and who is in the
@@ -100,6 +104,7 @@ CONTROLLER (CONTROLS &gt; CONTROLLER in the game's menu)
   D-pad up / down next / previous soldier       D-pad left / right previous / next target
   LS click (hold) hold your breath in a sniper scope (not in the Classic layout)
   View objectives        Menu pause             In menus: A accept, B back
+  Hold View + D-pad down zoom the mini map (or give it a button of its own on this screen)
   Hold View + D-pad up   trainer menu, or the sandbox while the free camera is on
       (PlayStation: Share, Steam Deck: View.) D-pad chooses, A does it, X sends away or removes, B closes.
       The loadout is there too: CHEATS page, Change loadout.
@@ -299,6 +304,19 @@ add a frame recording as well:
 3. Send the newest DesertStormFix-frames-....csv too, and say which graphics
    card and resolution you use. It is in the game folder, or in
    Documents\DesertStormFix if the game folder can't be written to.
+
+Antivirus warnings: some antivirus programs flag the installer. We believe these
+are false positives. When the 0.21 installer was scanned on VirusTotal on 24
+December 2026, 9 of 70 engines flagged it, all with generic or machine-learning
+labels rather than a named virus. Microsoft Defender, Kaspersky, ESET,
+BitDefender and Malwarebytes found nothing.
+Why it happens: the installer is new and not signed, carries the mod's files
+inside itself, changes a few bytes of the game's exe, and the mod loads a DLL
+into the game. Some malware does things like that too, so scanners guess.
+You can check for yourself: the full source is on GitHub, and the releases page
+shows the download's SHA-256 checksum. If a scanner names a specific virus, don't
+run it, and tell us. Please don't turn your antivirus off for this; if you don't
+feel comfortable running it, that is completely fine.
 
 ## 10 Remove
 

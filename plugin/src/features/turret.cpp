@@ -59,7 +59,7 @@ struct Entry {
     float traverse;     // turret's top speed, deg/s
     int coax;           // the seat whose gun is fired through this one's barrel, 0 = none
     float tip[3];       // where that gun's barrel ends, in this gun's model; 0 0 0 = at this one's muzzle
-    int lender[2];      // vehicles that seat's gun is borrowed from, for one that has none like it; 0 = its own
+    int lender[2];      // vehicles that seat's gun is copied from, for one that has none like it; 0 = its own
 };
 Entry g_entries[kMax] = {};
 int g_count = 0;
@@ -102,7 +102,6 @@ struct Driver {
     // The guns he works from the driver's seat, while he does (refreshed every frame): a teammate in the gunner's seat keeps
     // running his own AI, so SetTarget, Shoot and Pull let only our own calls through for them.
     uint8_t* held = nullptr;
-    int heldEntry = 0;          // (a coaxial gun is his only while he has it chosen)
     uint32_t heldTime = 0;
     // the screen
     DWORD seen = 0;             // last time the camera sat behind a gun
@@ -139,31 +138,47 @@ T& At(void* base, uint32_t offset) {
 struct Gun {
     uint8_t* vehicle = nullptr;
     uint8_t* weapon = nullptr;   // the one that is aimed
-    uint8_t* fire = nullptr;     // and the one that shoots: another with a coaxial gun
+    uint8_t* fire = nullptr;     // and the one that shoots: a copy with a coaxial gun
     int slot = 0;
     int entry = 0, choices = 0;
 };
 
-// The gun an entry shoots with, null = none. A shot asks the gun only for its type, load, time and sound; place and
-// direction come from the vehicle it is fired for. So a vehicle without a machine gun can use the one of a parked vehicle
-// of the pool, hidden or not, as long as that is whole and nobody sits in it.
-uint8_t* FiredGun(const Entry& e, uint8_t* vehicle) {
+// A coaxial gun is a copy of a machine gun (the vehicle's own on the roof, or that of a lender for a vehicle without one):
+// a weapon object is 0xA4 bytes of its own state (rounds +0x54, last shot +0x58, trigger +0x64 / +0x68), and a shot asks it
+// only for its type, load, time and sound; place and direction come from the vehicle it is fired for. The game knows
+// nothing of the copy, so the gun it was made from stays with whoever sits behind it, and the two fire side by side.
+struct Copy {
+    alignas(8) uint8_t gun[0xA4];
+    uint8_t* from;              // null = to be made anew (a level's start)
+} g_copies[kMax] = {};
+constexpr int kRounds = 200;    // always at least this many in it: it never runs dry
+
+// The gun an entry shoots with, null = none.
+uint8_t* FiredGun(int entry, uint8_t* vehicle) {
+    const Entry& e = g_entries[entry];
     auto gunOf = [](uint8_t* v, int seat) -> uint8_t* {
         auto** weapons = At<uint8_t**>(v, 0x260C);
         return weapons && seat - 1 < At<uint8_t>(At<uint8_t*>(v, 0x24), 0x86) ? weapons[seat - 1] : nullptr;
     };
-    if (!e.lender[0]) return gunOf(vehicle, e.coax ? e.coax : e.seat);
+    if (!e.coax) return gunOf(vehicle, e.seat);
+    uint8_t* from = e.lender[0] ? nullptr : gunOf(vehicle, e.coax);
     auto* objects = *reinterpret_cast<uint8_t**>(0x63C9A0);
-    for (int id : e.lender) {
-        auto* v = objects && id ? At<uint8_t**>(objects, 0x30)[id] : nullptr;
-        if (!v || v == vehicle || At<uint32_t>(v, 0) != 0x5D8A58 || At<int>(v, 8) != id || At<float>(v, 0x54) <= 0.0f) continue;
-        auto** seats = At<uint8_t**>(v, 0x2608);
-        const int count = At<uint8_t>(At<uint8_t*>(At<uint8_t*>(v, 0x24), 0x80), 0x40);
-        bool empty = seats != nullptr;
-        for (int i = 0; empty && i < count; ++i) empty = !seats[i];
-        if (uint8_t* gun = empty ? gunOf(v, e.coax) : nullptr) return gun;
+    for (int id : e.lender) {   // (parked, in use or wrecked: only its type is needed)
+        auto* v = objects && id && !from ? At<uint8_t**>(objects, 0x30)[id] : nullptr;
+        if (v && v != vehicle && At<uint32_t>(v, 0) == 0x5D8A58 && At<int>(v, 8) == id) from = gunOf(v, e.coax);
     }
-    return nullptr;
+    if (!from) return nullptr;
+    Copy& c = g_copies[entry];
+    if (c.from != from) {
+        memcpy(c.gun, from, sizeof c.gun);
+        At<uint32_t>(c.gun, 0x58) = 1;                                      // not fired yet
+        At<int>(c.gun, 0x64) = At<int>(c.gun, 0x68) = 0;
+        c.from = from;
+        dslog::Write("Turret: vehicle %d has a coaxial gun of its own", e.id);
+    }
+    At<void*>(c.gun, 0x2C) = At<void*>(from, 0x2C);
+    if (At<int>(c.gun, 0x54) < kRounds) At<int>(c.gun, 0x54) = kRounds;
+    return c.gun;
 }
 
 // The gun the block's player may work from the driver's seat.
@@ -186,7 +201,7 @@ bool Find(uint8_t* block, Gun& gun) {
         int usable[kMax], n = 0;
         for (int i = 0; i < g_count; ++i) {
             const int seat = g_entries[i].seat;
-            if (g_entries[i].id == id && seat - 1 < guns && weapons[seat - 1] && FiredGun(g_entries[i], vehicle))
+            if (g_entries[i].id == id && seat - 1 < guns && weapons[seat - 1] && FiredGun(i, vehicle))
                 usable[n++] = i;
         }
         if (!n) return false;                                               // not named
@@ -195,7 +210,7 @@ bool Find(uint8_t* block, Gun& gun) {
         gun.slot = g_entries[gun.entry].seat - 1;
         gun.vehicle = vehicle;
         gun.weapon = weapons[gun.slot];
-        gun.fire = FiredGun(g_entries[gun.entry], vehicle);
+        gun.fire = FiredGun(gun.entry, vehicle);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -696,7 +711,12 @@ void Fire(uint8_t* block, const Gun& gun) {
     reinterpret_cast<void(__thiscall*)(void*, int)>(At<uint32_t*>(w, 0)[0x3C / 4])(w, 0);
     g_barrel = gun.fire != gun.weapon ? gun.weapon : nullptr;
     g_tip = HasTip(g_entries[gun.entry]) ? g_entries[gun.entry].tip : nullptr;
+    static const bool tell = testenv("DS_GUNS") != nullptr;
+    static uint32_t last = 0;
+    static int shots = 0;
     reinterpret_cast<void(__thiscall*)(void*, void*, void*)>(0x441000)(gun.vehicle, w, nullptr);
+    if (tell && At<uint32_t>(w, 0x58) != last && (last = At<uint32_t>(w, 0x58), ++shots % 25 == 1))
+        dslog::Write("Test guns: shot %d of %s, rounds %d", shots, g_entries[gun.entry].name, At<int>(w, 0x54));
     g_barrel = nullptr;
 }
 
@@ -853,8 +873,7 @@ bool HeldWeapon(uint8_t* weapon) {
         if (!weapons) continue;
         const int id = At<int>(d.held, 8);
         for (int i = 0; i < g_count; ++i)
-            if (g_entries[i].id == id && (weapons[g_entries[i].seat - 1] == weapon ||
-                                          (i == d.heldEntry && g_entries[i].coax && !g_entries[i].lender[0] && weapons[g_entries[i].coax - 1] == weapon)))
+            if (g_entries[i].id == id && weapons[g_entries[i].seat - 1] == weapon)
                 return true;
     }
     return false;
@@ -977,9 +996,9 @@ void Install() {
 }
 
 // game.drive_turret(vehicle script id, gunner's seat [, degrees up, degrees down [, name [, reload seconds [, degrees per
-// second [, coaxial gun's seat [, x, y, z [, vehicle id [, vehicle id]]]]]]]]): with a coaxial gun, that seat's gun is fired along the first one's barrel,
-// from the point x, y, z of the first one's model if given. The vehicle ids: that seat's gun of the first of these that is
-// whole and empty (FiredGun) instead of the vehicle's own.
+// second [, coaxial gun's seat [, x, y, z [, vehicle id [, vehicle id]]]]]]]]): with a coaxial gun, a copy of that seat's gun is fired along the first one's barrel,
+// from the point x, y, z of the first one's model if given. The vehicle ids: the copy is of that seat's gun of the first of
+// these that is there (FiredGun) instead of the vehicle's own.
 int LuaDriveTurret(lua_State* L) {
     Entry e{static_cast<int>(luaL_checkinteger(L, 1)), static_cast<int>(luaL_checkinteger(L, 2)),
             static_cast<float>(luaL_optnumber(L, 3, 0.0)), static_cast<float>(luaL_optnumber(L, 4, 0.0)), {},
@@ -1002,6 +1021,7 @@ int LuaDriveTurret(lua_State* L) {
     while (at < g_count && !(g_entries[at].id == e.id && g_entries[at].seat == e.seat && g_entries[at].coax == e.coax)) ++at;
     if (at == kMax) return luaL_error(L, "game.drive_turret: more than %d guns", kMax);
     g_entries[at] = e;
+    g_copies[at].from = nullptr;
     if (at == g_count) ++g_count;
     overlay::AddLateDraw(&DrawSight);
     Install();
@@ -1172,7 +1192,7 @@ void TellTest(uint8_t* block, const Gun& gun) {   // test runs with a pretend pa
 void DriveGun(int whose, uint8_t* block, Gun& gun) {
     auto* player = reinterpret_cast<uint8_t*(__cdecl*)(int)>(kPlayer)(whose);
     if (!player || At<int>(player, 8) == 3 || features::Flying(whose)) return;                     // (0x44B341 too)
-    D->held = gun.vehicle, D->heldEntry = gun.entry, D->heldTime = g_frame;
+    D->held = gun.vehicle, D->heldTime = g_frame;
     if (features::NetPlayers() && gun.vehicle != D->told) {
         D->told = gun.vehicle;
         dslog::Write("One-seat turret: player %d drives vehicle %d, frame %u", whose + 1, At<int>(gun.vehicle, 8), g_frame);

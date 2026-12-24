@@ -23,6 +23,8 @@ void QueueScreenImage(void* texture, float x, float y, float w, float h, float u
 // back-buffer pixels), tinted by argb - images of the game's sheets, rotated markers.
 void QueueScreenQuad(void* texture, const float (&corners)[4][2], float u0, float v0, float u1, float v1,
                      uint32_t argb = 0xFFFFFFFF);
+// The same with texture coordinates for each corner; no texture: a solid shape. A strip: 0 1 2, 1 2 3.
+void QueueScreenShape(void* texture, const float (&corners)[4][2], const float (&uv)[4][2], uint32_t argb);
 // A solid rectangle in plain back-buffer pixels (no menu fade, no split-screen offset).
 void QueueScreenRect(float x, float y, float w, float h, uint32_t argb);
 // Solid shapes (colour 0xAARRGGBB; the alpha is multiplied by the menus' fade).

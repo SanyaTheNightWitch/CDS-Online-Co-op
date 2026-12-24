@@ -915,6 +915,7 @@ uint32_t __cdecl Reticle(uintptr_t block) {
 void __cdecl HudDraw(int player) {
     if (features::HudHidden()) return;
     BeginHud();
+    features::MiniMapFor(g_unseen ? -1 : player, g_hud.active ? g_hud.ox : 0.0f, g_hud.active ? g_hud.oy : 0.0f);
     reinterpret_cast<void(__cdecl*)(int)>(kHudDraw)(player);
     EndHud();
 }

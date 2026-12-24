@@ -1117,22 +1117,27 @@ void Ring(float cx, float cy, float r, float width, uint32_t argb) {
 }
 
 // The level's map alone, fitted into the area: g_map.
-void DrawMapPicture(const Rect& area) {
-    g_map = {};
+bool MapPicture(void*& texture, float (&uv)[4], float& iw, float& ih) {
     auto* sheet = *reinterpret_cast<uint8_t**>(kMapSheet);
     const int img = *reinterpret_cast<int*>(kMapImage);
-    if (!sheet || img < 0) return;
+    if (!sheet || img < 0) return false;
     const uint8_t* header = *reinterpret_cast<uint8_t**>(sheet);
     const uint8_t* records = *reinterpret_cast<uint8_t**>(sheet + 4);
     const float* uvs = *reinterpret_cast<float**>(sheet + 8);
     auto* const* pages = *reinterpret_cast<uint8_t* const* const*>(sheet + 0xC);
-    if (!header || !records || !uvs || !pages || img >= *reinterpret_cast<const uint16_t*>(header + 6)) return;
+    if (!header || !records || !uvs || !pages || img >= *reinterpret_cast<const uint16_t*>(header + 6)) return false;
     const uint8_t* rec = records + img * 24;
-    const float* uv = uvs + img * 4;
+    memcpy(uv, uvs + img * 4, sizeof uv);
     const uint8_t* page = pages[*reinterpret_cast<const uint16_t*>(rec)];
-    void* texture = page ? *reinterpret_cast<void* const*>(page + 0x10) : nullptr;
-    const float iw = *reinterpret_cast<const uint16_t*>(rec + 0xE), ih = *reinterpret_cast<const uint16_t*>(rec + 0x10);
-    if (!texture || iw <= 0 || ih <= 0) return;
+    texture = page ? *reinterpret_cast<void* const*>(page + 0x10) : nullptr;
+    iw = *reinterpret_cast<const uint16_t*>(rec + 0xE), ih = *reinterpret_cast<const uint16_t*>(rec + 0x10);
+    return texture && iw > 0 && ih > 0;
+}
+void DrawMapPicture(const Rect& area) {
+    g_map = {};
+    void* texture;
+    float uv[4], iw, ih;
+    if (!MapPicture(texture, uv, iw, ih)) return;
     const float scale = std::min(area.w / iw, area.h / ih);
     g_map = {area.x + (area.w - iw * scale) / 2, area.y + (area.h - ih * scale) / 2, iw * scale, ih * scale};
     const float c[4][2] = {{g_map.x, g_map.y}, {g_map.x + g_map.w, g_map.y}, {g_map.x, g_map.y + g_map.h},
@@ -1768,6 +1773,34 @@ std::vector<features::ObjectiveLine> features::Objectives() {
     std::vector<ObjectiveLine> list;
     for (const Objective& o : g_objectives) list.push_back({o.title, o.text, o.done});
     return list;
+}
+std::vector<features::ObjectiveMark> features::ObjectiveMarks() {
+    std::vector<ObjectiveMark> list;
+    auto* campaign = *reinterpret_cast<uint8_t**>(kCampaign);
+    int guard = 0, number = 0;
+    for (auto* e = campaign ? *reinterpret_cast<uint8_t**>(campaign + 0x12E4) : nullptr; e && guard < 32; e = *reinterpret_cast<uint8_t**>(e + 0xD8), ++guard) {
+        const uint8_t flags = e[0x14];
+        if (!(flags & 2)) continue;
+        ++number;
+        if (flags & 4) continue;
+        const std::string title = GameText(*reinterpret_cast<uint32_t*>(e + 4));
+        bool any = false;
+        for (int i = 0; (flags & 8) && i < 12; ++i) {   // all its places, as the compass looks at them
+            float pos[3] = {};
+            reinterpret_cast<void(__thiscall*)(void*, int, float*)>(0x457330)(e, i, pos);
+            if (pos[0] == 0.0f && pos[2] == 0.0f) continue;
+            any = true, list.push_back({number, title, pos[0], pos[2], true});
+        }
+        if (any) continue;
+        float pos[3] = {};
+        reinterpret_cast<void(__thiscall*)(void*, float*)>(0x457270)(e, pos);
+        if (pos[0] != 0.0f || pos[2] != 0.0f) list.push_back({number, title, pos[0], pos[2], false});
+    }
+    return list;
+}
+bool features::LevelMap(void*& texture, float (&uv)[4]) {
+    float w, h;
+    return MapPicture(texture, uv, w, h);
 }
 // For the co-op pause, like the game's OBJECTIVES screen: the chosen one's ring is large and gold, the others are thin; both players as arrows.
 bool features::ObjectiveMap(float x, float y, float w, float h, int chosen) {

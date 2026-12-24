@@ -305,6 +305,13 @@ void Capture(Input& in) {
         int bits = 0;
         if (sscanf(p, "%u-%u:%d", &from, &to, &bits) == 3 && g_tick >= from && g_tick < to) in.cam |= static_cast<uint16_t>(bits);
     }
+    // DS_GUNS="<frame>:<n>": Q n times from there on, then fire 100 frames of every 120.
+    static const char* const guns = features::ProbeTest() ? testenv("DS_GUNS") : nullptr;
+    if (guns && static_cast<int>(g_tick) >= atoi(guns)) {
+        const int t = static_cast<int>(g_tick) - atoi(guns), presses = strchr(guns, ':') ? atoi(strchr(guns, ':') + 1) : 0, at = t % 120;
+        if (t < presses * 20 && t % 20 < 6) in.keys[0] = 'Q';
+        if (t >= 120 && at <= 100) in.button[at == 0 ? 0 : at == 100 ? 2 : 1][0] |= 1, in.button[1][0] |= at < 100;
+    }
     static const char *const spin = testenv("DS_SPIN"), *const wheel = testenv("DS_WHEEL");
     if (spin && g_tick > 90) in.mouseX = static_cast<float>(atof(spin)) * std::sin(g_tick * 0.05f), in.turretX = in.mouseX * 0.1f;
     if (wheel && atoi(wheel) > 0 && g_tick > 300 && g_tick % atoi(wheel) == 0) in.wheel = 1;

@@ -101,12 +101,13 @@ void Fix(JoyState* s, features::PadType type, int joystick) {
     for (int i = 0; i < 4; ++i) s->buttons[12 + i] = dir[i] ? 0x80 : 0;
 }
 
-// The trainer and the sandbox on a pad: Select (View, Share) held + D-pad up opens and closes them. While one is open the D-pad, Cross / A
+// Select (View, Share) held + D-pad down: the mini map's zoom.
+// The trainer and the sandbox on a pad: Select held + D-pad up opens and closes them. While one is open the D-pad, Cross / A
 // (choose), Circle / B (close) and Square / X (send away, remove) are its keys and the game doesn't see them; nor any button before it is
 // let go. Select alone (OBJECTIVES) reaches the game when it is let go, for a moment.
 struct PadMenu {
     uint32_t eaten = 0, wait = 0;
-    bool select = false, combo = false, open = false;
+    bool select = false, combo = false, open = false, zoom = false;
     int tap = 0;
     uint32_t vk = 0;             // bits of kMenuKeys held
     DWORD at = 0;
@@ -143,19 +144,25 @@ __declspec(naked) void PadStub() {
 }  // namespace
 
 uint32_t features::PadMenuButtons(int j, uint32_t held) {
-    if (!g_trainer || j < 0 || j >= kMaxJoysticks) return held;
+    if (j < 0 || j >= kMaxJoysticks) return held;
     PadMenu& p = g_padMenu[j];
     if (*reinterpret_cast<const uint32_t*>(0x617C18) != 0xE || features::CustomiseOpen()) {   // the game's menus and the squad screen have them all
         p = {}, p.eaten = held;
         return held;
     }
-    constexpr uint32_t kSelect = 1u << 8, kUp = 1u << 12;
+    constexpr uint32_t kSelect = 1u << 8, kDown = 1u << 14;
+    const uint32_t kUp = g_trainer ? 1u << 12 : 0;
     uint32_t vk = 0, give = 0;
     if (held & kSelect) {
         if (!p.select) p.combo = (p.eaten & kSelect) != 0;   // (held since a menu: not a tap)
         if (held & kUp && !(p.eaten & kUp && !p.combo)) p.combo = true, vk |= 1;
-        p.eaten |= kSelect | (held & kUp);
-    } else if (p.select && !p.combo) p.tap = 3;
+        p.zoom = (held & kDown) && (p.zoom || !(p.eaten & kDown));
+        if (p.zoom) p.combo = true;
+        p.eaten |= kSelect | (held & (kUp | kDown));
+    } else {
+        if (p.select && !p.combo) p.tap = 3;
+        p.zoom = false;
+    }
     p.select = (held & kSelect) != 0;
     if (p.tap > 0) --p.tap, give = kSelect;
     if (g_menuOpen != p.open) p.open = g_menuOpen, p.wait = held;
@@ -178,6 +185,7 @@ bool features::PadKey(int vk) {
                 if (p.vk >> i & 1 && GetTickCount() - p.at < 250) return true;
     return false;
 }
+bool features::PadMapZoom(int j) { return j >= 0 && j < kMaxJoysticks && g_padMenu[j].zoom && GetTickCount() - g_padMenu[j].at < 250; }
 void features::SetPadMenu(bool trainer, bool open) { g_trainer = trainer, g_menuOpen = trainer && open; }
 bool features::PadMenuOpen() { return g_menuOpen; }
 

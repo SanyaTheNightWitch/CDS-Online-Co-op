@@ -8,6 +8,7 @@
 // Keyboard and mouse entries are the game's own (KEY ASSIGNMENT, current_key) and are left alone.
 namespace padlayout {
 constexpr int kActions = 80, kSlots = 3, kPlayers = 4;
+constexpr int kMapZoom = 52, kBreath = 53;   // "mini map zoom", "hold breath": the game's PEEK_LEFT and PEEK_RIGHT, which it never reads (marksman.cpp)
 // Default ("MODERN"): aim LT, fire RT, orders LB, switch target RB, back B in menus; Classic: the game's own default.key
 // (fire R1); Southpaw: Default with the sticks swapped; Custom: edited on the CONTROLLER screen.
 enum class Preset : uint32_t { Default, Classic, Southpaw, Custom, Count };

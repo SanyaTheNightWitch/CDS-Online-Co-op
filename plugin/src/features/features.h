@@ -32,6 +32,11 @@ void ApplyMenus();       // menu lists: the pointer selects only when moved; ove
 void ApplyFollowers();   // the Emir / Franklin: player-controllable followers with a pistol (followers.cpp)
 void OnFrameFollowers();
 void* GiveSpawnedWeapon(void* soldier, const char* weapon, int mags);  // loadout.cpp: weapon in his hands, no unlock
+struct ObjectiveMark { int number; std::string title; float x, z; bool tracked; };
+std::vector<ObjectiveMark> ObjectiveMarks();   // customise.cpp: the open ones that have a place; tracked: the compass points there
+bool LevelMap(void*& texture, float (&uv)[4]);   // the level's map picture: left, top, right, bottom in its texture
+void ApplyMiniMap();                             // minimap.cpp
+void MiniMapFor(int player, float ox, float oy);
 struct ObjectiveLine { std::string title, text; bool done; };
 std::vector<ObjectiveLine> Objectives();   // customise.cpp: the mission's, as shown now
 bool ObjectiveMap(float x, float y, float w, float h, int chosen);   // the level's map with them and the players on it (queued); false: it has none
@@ -43,6 +48,8 @@ void ApplyShadows();      // shadow volumes end below the caster (no shadows thr
 void ApplyAnyKey();       // anykey.cpp: "press any key" wait sees keys under DirectInput, window keeps answering
 void ApplyMarksman();    // sniper rifles: the kick, hold breath
 bool BreathHeld();
+constexpr uint32_t kTextMapZoom = 0xC0080021, kTextBreath = 0xC0080020;   // its name in the lists of keys
+const void* KeyActions();   // the rows of KEY ASSIGNMENT (the game's table with ours)
 void ApplyTooltips();    // inventory: "use" hints (MediKit on yourself, fire mode)
 void ApplyDiagnostics(); // game messages / file opens in the log (dev), performance overlay (F11)
 void ApplyLoadout();      // squad kits: scene rewrite (dev rules) + runtime weapon spawn for the customise screen
@@ -304,6 +311,8 @@ uint32_t PadMenuButtons(int joystick, uint32_t held);   // controller.cpp: what 
 bool PadKey(int vk);        // a key of the trainer's menus is held on a pad
 void SetPadMenu(bool trainer, bool open);
 bool PadMenuOpen();
+bool PadMapZoom(int joystick);   // View (Select) held + D-pad down
+bool MapZoomHeld(int player);   // or the player's key or button for it (marksman.cpp)
 const char* KeyText(const char* what);   // a key or button by name, for whatever this player has in his hands (ingame_input.cpp)
 bool AmmoLow(uint8_t* item);     // ingame_input.cpp: a tenth of the magazine or less
 bool FilmSkipped();         // online: both players want to skip the cutscene

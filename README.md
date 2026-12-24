@@ -5,7 +5,7 @@
 ![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
 *The same moment on both screens: player 1 on the left, player 2 on the right. Taken with two copies of the game on one PC.*
 
-Version 0.21 beta (release candidate). This is an unfinished, unofficial fan mod. Expect bugs.
+Version 0.22 beta (release candidate). This is an unfinished, unofficial fan mod. Expect bugs.
 
 The point of this mod is networked co-op, with **Steam invites**, over your **home network (LAN)** or by **IP address**. Every player has
 their own full screen, their own two soldiers and their own menus.
@@ -32,9 +32,9 @@ with this mod yet, so some missions may have problems we don't know about. If yo
 The ready-made release is the recommended way; you don't have to build anything.
 
 **Windows**
-1. Download `CDS-Online-Co-op-0.21-beta.zip` from [Releases](../../releases) (marked "Pre-release") and unzip it.
+1. Download `CDS-Online-Co-op-0.22-beta.zip` from [Releases](../../releases) (marked "Pre-release") and unzip it.
 2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the game by itself. Windows may warn that the program
-   isn't signed: **More info > Run anyway**.
+   isn't signed: **More info > Run anyway**. If your antivirus complains, see [Antivirus warnings](#antivirus-warnings).
 3. Start the game from Steam as usual.
 
 **Steam Deck**
@@ -91,6 +91,10 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 - Shared briefing, cutscenes, pause and objectives map; each player has their own menu, trainer and loadout
 - Both games are compared all the time and put back in step if they ever differ
 
+**Mini map**
+- The compass shows the level's map, where soldiers are looking, numbered objectives and the distance to the nearest one. **M** (controller:
+  View + D-pad down) zooms it, and you can change the key
+
 **Vehicles and sandbox** (alone or in co-op)
 - Call tanks, Humvees and other vehicles into any mission
 - One-person tanks with **War Thunder style mouse aim**: look where you want to shoot, and the turret swings after it at its own speed
@@ -133,6 +137,22 @@ sends no reports by itself. The log can hold Steam names and network addresses, 
 2. Play on for about 30 seconds, then press **Ctrl + F11** again to stop.
 3. Add the newest `DesertStormFix-frames-....csv` to your report, with your graphics card and screen resolution. It is in the game
    folder, or in `Documents\DesertStormFix` if the game folder can't be written to.
+
+## Antivirus warnings
+Some antivirus programs flag the installer. We believe these are **false positives**. When the 0.21 installer was scanned on VirusTotal on
+24 December 2026, 9 of 70 engines flagged it, all with generic or machine-learning labels ("Unsafe", "Suspicious", "ML.Attribute",
+"Generic") rather than a named virus. Microsoft Defender, Kaspersky, ESET, BitDefender and Malwarebytes found nothing.
+
+Why it happens: the installer is new and not signed (a certificate costs money), it carries the mod's files inside itself, it changes a few
+bytes of the game's exe, and the mod works by loading a DLL into the game. Some malware does things like that too, so automatic scanners guess.
+
+You don't have to take our word for it:
+- The mod's full source is in this repository, and [BUILD.md](BUILD.md) shows how to build the installer yourself.
+- Only download from this repository's [Releases](../../releases). Each release shows its file's SHA-256 checksum, so you can check that
+  your copy is the same.
+- Scan it yourself. If a scanner names a specific virus rather than a generic label, please don't run it, and [tell us](SECURITY.md).
+
+Please don't turn your antivirus off for this. If you don't feel comfortable running it, that's completely fine.
 
 ## Contributing
 Fixes and ideas are welcome. **Please don't add game files or other copyrighted material**, in pull requests or in issues. What is okay and

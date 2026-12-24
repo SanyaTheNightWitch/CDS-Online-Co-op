@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 
 #include "core/log.h"
 #include "core/patch.h"
@@ -30,7 +31,8 @@ constexpr uint32_t kKick = 0x432C00, kKickSite = 0x4A34A8, kStillSite = 0x4A3431
 constexpr uint32_t kBlock0 = 0x60F5B8, kBlockSize = 0x478;
 constexpr uint32_t kDoKick = 0x4A3413, kNoKick = 0x4A3439;
 constexpr float kMost = 50.0f, kSteady = 0.1f, kThird = 1.0f / 3.0f, kBack = 25.0f, kCalm = 5.0f;
-constexpr int kZoom = 25, kLeftStick = 9;
+constexpr uint32_t kBindings = 0x60687C, kLookup = 0x40A110, kKeyDown = 0x539DA0;
+constexpr int kSlots = 3;
 
 template <class T>
 T& At(void* p, uint32_t offset) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + offset); }
@@ -83,9 +85,29 @@ __declspec(naked) void StillStub() {
     }
 }
 
-bool PadBreath(int player, int joystick) {
-    if (joystick < 0 || !(features::ReadJoystick(joystick) & (1u << kLeftStick))) return false;
-    return padlayout::ButtonOf(padlayout::Get(player), kZoom) != kLeftStick;
+// The keys, mouse buttons and pad button of an action of ours (padlayout::kBreath, kMapZoom).
+bool KeyOf(int set, int action) {
+    auto* table = *reinterpret_cast<uint8_t**>(kBindings);
+    if (!table || set < 0 || set >= At<int>(table, 0)) return false;
+    static const int mouse[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+    for (int slot = 0; slot < kSlots; ++slot) {
+        const uint32_t code = reinterpret_cast<uint32_t(__thiscall*)(void*, int, int, int)>(kLookup)(table, set, slot, action);
+        if (code == 0xFFFFFFFF) continue;
+        const uint32_t kind = code >> 16, key = code & 0xFFFF;
+        if (kind == 0 && reinterpret_cast<int(__cdecl*)(uint32_t)>(kKeyDown)(key)) return true;
+        if (kind == 4 && key < std::size(mouse) && features::KeyHeld(mouse[key])) return true;
+    }
+    return false;
+}
+bool PadOf(int player, int joystick, int action) {
+    if (joystick < 0) return false;
+    const int button = padlayout::ButtonOf(padlayout::Get(player), action);
+    return button >= 0 && (features::ReadJoystick(joystick) & (1u << button));
+}
+
+// On this PC, not online: that player's own keys or pad.
+bool Holds(uint8_t* block, int player, int action) {
+    return features::GameFocused() && (((At<uint32_t>(block, 0x38) & 1) && KeyOf(player, action)) || PadOf(player, player == 0 ? 0 : features::CoopJoystick(player), action));
 }
 
 float g_size = 1.0f;   // set before every call of the game's function, for that call
@@ -105,7 +127,7 @@ void __fastcall Sway(uint8_t* block, void*, float much) {
     float a, b, c, d;
     bool held;
     if (features::NetCam(player, keys, a, b, c, d)) held = (keys & features::kHoldBreath) != 0;
-    else held = features::NetPlayers() < 2 && features::GameFocused() && ((player == 0 && features::KeyHeld('X')) || PadBreath(player, player == 0 ? 0 : features::CoopJoystick(player)));
+    else held = features::NetPlayers() < 2 && Holds(block, player, padlayout::kBreath);
     g_size = held ? kSteady : 1.0f;
     reinterpret_cast<void(__thiscall*)(void*, float)>(kSway)(block, much);
     if (!held) return;
@@ -114,10 +136,96 @@ void __fastcall Sway(uint8_t* block, void*, float much) {
 }
 }  // namespace
 
+// ---- the keys in the game's own KEY ASSIGNMENT ----
+// The game has 80 actions, two of them (PEEK_LEFT, PEEK_RIGHT) in its files only: nothing reads them. They are ours (mini map zoom, hold
+// breath), so their keys are kept in current.key like all others. The screen's rows come from a table {action, list, text, action it is
+// used within, group, devices} x 34 and an end (0x50): moved here with two rows more, after "aim".
+namespace {
+constexpr uint32_t kRows = 0x5EA5B0, kRowSize = 24, kRowCount = 34, kAfterRow = 11, kLoadKeys = 0x472380, kSaveKeys = 0x472480;
+constexpr uint32_t kRowRefs[] = {0x445258, 0x445261, 0x445AD6, 0x445CCC, 0x445CE5, 0x446232, 0x44628A, 0x4462A3, 0x446416, 0x44641C, 0x44643B,
+                                 0x44644A, 0x446468, 0x44647C, 0x446483, 0x44648E, 0x4464B1, 0x4464C6, 0x4465C2, 0x4465E1, 0x4465EA};
+constexpr uint32_t kLoadSites[] = {0x409F82, 0x409F99, 0x445C2D}, kSaveSite = 0x445BF2;
+constexpr struct { int action, key; uint32_t text; } kOurs[] = {{padlayout::kBreath, 0x2D, features::kTextBreath}, {padlayout::kMapZoom, 0x32, features::kTextMapZoom}};   // X, M
+constexpr int kOurCount = static_cast<int>(std::size(kOurs));
+uint32_t g_rows[(kRowCount + 1 + kOurCount) * 6];
+bool g_rowsMoved = false;
+
+bool IsKey(int32_t e) { return e >= 0 && ((e >> 16) == 0 || (e >> 16) == 4); }
+int32_t* Entry(uint8_t* table, int set, int slot, int action) {
+    auto* data = At<int32_t*>(table, 12);
+    return data ? &data[(set * kSlots + slot) * At<int>(table, 8) + action] : nullptr;
+}
+bool HasKey(uint8_t* table, int set, int action) {
+    for (int slot = 0; slot < kSlots; ++slot)
+        if (const int32_t* e = Entry(table, set, slot, action); e && IsKey(*e)) return true;
+    return false;
+}
+// Test runs keep their own file: the game's is in the player's Documents, beside his saves.
+const char* KeyFile(const char* file) {
+    static char own[MAX_PATH] = "";
+    if (!testenv("DS_PROBE") || _stricmp(file, "current.key")) return file;
+    if (!own[0]) {
+        GetModuleFileNameA(nullptr, own, MAX_PATH);
+        if (char* slash = strrchr(own, '\\')) strcpy_s(slash + 1, own + MAX_PATH - slash - 1, "test-current.key");
+    }
+    return own;
+}
+// A file without a key for one of ours is from before 0.22 (or the game's default.key): it gets our default, unless that key does
+// something else by now.
+bool __fastcall LoadKeys(uint8_t* table, void*, const char* file, int set) {
+    const bool good = reinterpret_cast<bool(__thiscall*)(void*, const char*, int)>(kLoadKeys)(table, KeyFile(file), set);
+    for (const auto& o : kOurs) {
+        bool used = HasKey(table, set, o.action);
+        for (int a = 0; a < padlayout::kActions && !used; ++a)
+            for (int slot = 0; slot < kSlots; ++slot)
+                if (const int32_t* e = Entry(table, set, slot, a); e && *e == o.key) used = true;
+        for (int slot = 0; slot < kSlots && !used; ++slot)
+            if (int32_t* e = Entry(table, set, slot, o.action); e && *e < 0) *e = o.key, used = true, dslog::Write("Keys: action %d gets its own default in set %d", o.action, set);
+    }
+    return good;
+}
+bool __fastcall SaveKeys(uint8_t* table, void*, const char* file, int set) {
+    return reinterpret_cast<bool(__thiscall*)(void*, const char*, int)>(kSaveKeys)(table, KeyFile(file), set);
+}
+void MoveRows() {
+    const auto* old = reinterpret_cast<const uint32_t*>(kRows);
+    bool same = old[kRowCount * 6] == 0x50 && old[(kAfterRow - 1) * 6] == 20;
+    for (uint32_t ref : kRowRefs) same = same && *reinterpret_cast<const uint32_t*>(ref) - kRows < kRowSize;
+    if (!same) return dslog::Write("[fail] Marksman: the list of keys");
+    memcpy(g_rows, old, kAfterRow * kRowSize);
+    for (int i = 0; i < kOurCount; ++i) {
+        const uint32_t row[6] = {static_cast<uint32_t>(kOurs[i].action), 1, kOurs[i].text, 0x50, 0, 5};   // keys and mouse buttons
+        memcpy(g_rows + (kAfterRow + i) * 6, row, sizeof row);
+    }
+    memcpy(g_rows + (kAfterRow + kOurCount) * 6, old + kAfterRow * 6, (kRowCount + 1 - kAfterRow) * kRowSize);
+    for (uint32_t ref : kRowRefs) patch::WriteValue(ref, *reinterpret_cast<const uint32_t*>(ref) - kRows + reinterpret_cast<uint32_t>(g_rows));
+    g_rowsMoved = true;
+    for (uint32_t site : kLoadSites)
+        if (!patch::HookCall(site, reinterpret_cast<const void*>(&LoadKeys), kLoadKeys)) dslog::Write("[fail] Marksman: key files at %08X", site);
+    if (!patch::HookCall(kSaveSite, reinterpret_cast<const void*>(&SaveKeys), kSaveKeys)) dslog::Write("[fail] Marksman: saving keys");
+}
+}  // namespace
+const void* features::KeyActions() { return g_rowsMoved ? g_rows : reinterpret_cast<const void*>(kRows); }
+
 // Online: this PC's player holds the key.
-bool features::BreathHeld() { return KeyHeld('X') || PadBreath(0, 0); }
+bool features::BreathHeld() {
+    const bool key = KeyOf(0, padlayout::kBreath), pad = PadOf(0, 0, padlayout::kBreath);
+    static bool was = false;
+    if (testenv("DS_CLICK") && (key || pad) != was) was = key || pad, dslog::Write("Test: breath %s", key ? "by key" : pad ? "by pad" : "off");
+    return key || pad;
+}
+
+bool features::MapZoomHeld(int player) {
+    const bool online = NetPlayers() >= 2;
+    const int own = online ? 0 : player, joystick = own == 0 ? 0 : CoopJoystick(own);
+    if (!GameFocused()) return false;
+    if (joystick >= 0 && PadMapZoom(joystick)) return true;
+    if (online) return KeyOf(0, padlayout::kMapZoom) || PadOf(0, 0, padlayout::kMapZoom);
+    return Holds(reinterpret_cast<uint8_t*>(kBlock0 + own * kBlockSize), own, padlayout::kMapZoom);
+}
 
 void features::ApplyMarksman() {
+    MoveRows();
     const uint8_t still[8] = {0xC7, 0x44, 0x24, 0x34, 0, 0, 0, 0};
     if (!patch::Matches(kStillSite, still, sizeof still) || !patch::HookCall(kKickSite, reinterpret_cast<const void*>(&Kick), kKick) ||
         !patch::HookCall(kSettleSite, reinterpret_cast<const void*>(&Settle), kSettle) ||
