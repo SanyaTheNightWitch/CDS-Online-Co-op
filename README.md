@@ -22,7 +22,7 @@ isn't the focus here. You are welcome to try it, but we haven't tested it with t
 |---|---|
 | Windows 11 | Played on a couple of missions, not the full game |
 | Steam Deck (SteamOS) | Played on a couple of missions, not the full game |
-| Other Linux systems | Not tested. Feel free to try, but there is no guarantee and no support. If yours needs changes, fork this repository and make your own build |
+| Other Linux systems | Not tested yet, but you're very welcome to try! We can't promise it works, as we only have Windows and a Steam Deck to test on. If you get it running, or find a fix, we'd love to hear about it |
 
 **How far testing has come:** people have only played a couple of missions in co-op so far. Nobody has played the whole campaign through
 with this mod yet, so some missions may have problems we don't know about. If you find one, please [report it](#reporting-a-problem).
@@ -118,7 +118,7 @@ sends no reports by itself. The log can hold Steam names and network addresses, 
 ## Source and building
 The full source is here. For playing, use the release above. If you would rather build it yourself, or change it,
 [BUILD.md](BUILD.md) shows how, step by step. Valve's `steam_api.dll` and dgVoodoo are not in the source: BUILD.md says where to download
-them. Fork it if you want to take it somewhere else.
+them. You're welcome to fork it and make it your own.
 
 ## Credits and licence
 **Contributors**
