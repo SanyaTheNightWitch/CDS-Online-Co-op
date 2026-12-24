@@ -1,6 +1,6 @@
 # Building CDS Online Co-op
 
-Just want to play? Take the ready-made pre-release from [Releases](../../releases); that is the recommended way and you need none of this.
+Just want to play? Take the ready-made release from [Releases](../../releases); that is the recommended way and you need none of this.
 Nothing here is from the game.
 
 ## Short version
