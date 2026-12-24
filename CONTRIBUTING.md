@@ -27,7 +27,8 @@ Not sure about something? Ask in an issue first, without attaching the file.
 - Keep it to one thing per pull request if you can.
 - By sending it, you agree that your part is under this project's [MIT licence](LICENSE).
 
-Every change is reviewed before it goes in. Pull requests with game files will be closed, even if the rest is good, and you're welcome to
+An automatic check looks for game files and programs in every pull request. If it turns red by mistake, just say so. Every change is also
+reviewed by a person before it goes in. Pull requests with game files will be closed, even if the rest is good, and you're welcome to
 send them again without those files.
 
 How to build the mod: [BUILD.md](BUILD.md).
