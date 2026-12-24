@@ -116,6 +116,10 @@ sends no reports by itself. The log can hold Steam names and network addresses, 
 3. Add the newest `DesertStormFix-frames-....csv` to your report, with your graphics card and screen resolution. It is in the game
    folder, or in `Documents\DesertStormFix` if the game folder can't be written to.
 
+## Contributing
+Fixes and ideas are welcome. **Please don't add game files or other copyrighted material**, in pull requests or in issues. What is okay and
+what isn't: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Source and building
 The full source is here. For playing, use the release above. If you would rather build it yourself, or change it,
 [BUILD.md](BUILD.md) shows how, step by step. Valve's `steam_api.dll` and dgVoodoo are not in the source: BUILD.md says where to download
