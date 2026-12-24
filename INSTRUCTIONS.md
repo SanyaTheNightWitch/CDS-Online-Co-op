@@ -186,13 +186,21 @@ the boot camp). Both need this same version and the same mods switched on.
 
 Both need the game in their own Steam account.
 
-**Without Steam's invites**
+**LAN, IP address or VPN**
 
 - The host tells the other one the address shown on the host's screen. That one
   chooses JOIN A GAME, types or pastes it (Ctrl+V) and presses CONNECT.
 - Same home network: if Windows asks about the firewall, allow it on private
-  networks. Over the internet the host's router has to forward UDP port 41700,
-  or a VPN tool puts both PCs in one network.
+  networks.
+- Over the internet with a VPN program (easier), such as Radmin VPN, Tailscale or
+  ZeroTier: both install the same one and join the same network. The other one
+  then types the address the VPN program shows for the host's PC.
+- Over the internet without a VPN: the host forwards UDP port 41700 in the router
+  to their own PC. The other one types the host's public IP address (search for
+  "what is my IP" on the host's PC), not the home address the game shows. Some
+  internet providers don't allow this; use a VPN program then.
+- Only give your address to people you trust. The VPN programs are made by
+  others, and we haven't tested the mod with each of them.
 
 **Who plays whom**
 

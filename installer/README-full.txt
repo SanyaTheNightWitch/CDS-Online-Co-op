@@ -4,7 +4,8 @@ Version 0.1 beta. Unfinished. Unofficial fan mod.
 
 IN SHORT
 - Play the campaign missions online with a friend, each on your own PC or Steam
-  Deck: invite them through Steam. This network play is what the mod is about.
+  Deck: by Steam invite, over your home network (LAN) or by IP address. This
+  network play is what the mod is about.
   Local split-screen co-op is there too, but not tested with this mod.
 - Call tanks, Humvees and other vehicles into any mission of the campaign.
 - Drive tanks alone with mouse aim in the style of War Thunder: look where you
@@ -181,12 +182,20 @@ Playing together through Steam
 4. When the host sees THE OTHER PLAYER IS HERE: START THE GAME.
 Both need the game in their own Steam account.
 
-Without Steam's invites
+LAN, IP address or VPN
 - The host tells the other one the address shown on the host's screen. That one
   chooses JOIN A GAME, types or pastes it (Ctrl+V) and presses CONNECT.
 - Same home network: if Windows asks about the firewall, allow it on private
-  networks. Over the internet the host's router has to forward UDP port 41700,
-  or a VPN tool puts both PCs in one network.
+  networks.
+- Over the internet with a VPN program (easier), such as Radmin VPN, Tailscale or
+  ZeroTier: both install the same one and join the same network. The other one
+  then types the address the VPN program shows for the host's PC.
+- Over the internet without a VPN: the host forwards UDP port 41700 in the router
+  to their own PC. The other one types the host's public IP address (search for
+  "what is my IP" on the host's PC), not the home address the game shows. Some
+  internet providers don't allow this; use a VPN program then.
+- Only give your address to people you trust. The VPN programs are made by
+  others, and we haven't tested the mod with each of them.
 
 Who plays whom
 - Player 1 has Bradley and Connors. Player 2 has Foley and Jones, and in

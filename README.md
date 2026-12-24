@@ -61,8 +61,14 @@ No Steam invite needed.
 3. The host presses **START THE GAME**.
 
 - **Same home network:** if Windows asks about the firewall, allow the game on private networks.
-- **Over the internet:** the host's router has to forward **UDP port 41700**, or use a VPN tool that puts both PCs in one network. Only
-  give your address to people you trust.
+- **Over the internet with a VPN program (easier):** programs like [Radmin VPN](https://www.radmin-vpn.com),
+  [Tailscale](https://tailscale.com) or [ZeroTier](https://www.zerotier.com) put both PCs in one private network, as if they were at
+  home together. Both players install the same one and join the same network. The other player then types the address the VPN program
+  shows for the host's PC. No router settings needed.
+- **Over the internet without a VPN:** the host forwards **UDP port 41700** in their router to their own PC. The other player types the
+  host's public IP address (search for "what is my IP" on the host's PC), not the home address the game shows. Some internet providers
+  don't allow this; a VPN program is the way then.
+- Only give your address to people you trust. The VPN programs are made by others, and we haven't tested the mod with each of them.
 
 ## Play alone, offline
 No partner needed: **SINGLE PLAYER > CUSTOM CAMPAIGNS > Spawner Campaign** has all 15 missions with the vehicles, the mouse-aimed tanks
