@@ -12,7 +12,8 @@ IN SHORT
 - Runs in widescreen on current Windows and on the Steam Deck.
 
 You need your own copy of Conflict: Desert Storm, the Steam version.
-Tested only on Windows 11 and on a Steam Deck (SteamOS). Other Linux systems may
+Tested only on Windows 11 and on a Steam Deck (SteamOS), and only on a couple of
+missions: the full game has not been played through yet. Other Linux systems may
 work and you are welcome to try, but there is no guarantee and no support for
 them: if yours needs changes, fork the source and make your own build.
 MADE WITH AI: all of this mod's own code, tests and texts were written by AI
@@ -233,8 +234,8 @@ came with DesertStormFix and has nothing to do with the online part.
 ----------------
 - Old saves from the middle of a mission can crash the game while loading, if
   the mod has changed that mission since. Start the mission again instead.
-- This is a beta. Co-op has only been played by a few people, and not every
-  mission from start to end. Expect problems, and please report them.
+- This is a beta. People have only played a couple of missions in co-op, not the
+  full campaign. Expect problems, and please report them.
 - The invite is answered in Steam's chat or friends window. Steam's overlay
   inside the game may not open.
 - Not online yet: loading a save together.

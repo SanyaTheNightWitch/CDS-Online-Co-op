@@ -19,9 +19,12 @@ covered by this statement.
 ### Tested on
 | System | State |
 |---|---|
-| Windows 11 | Tested |
-| Steam Deck (SteamOS) | Tested |
+| Windows 11 | Played on a couple of missions, not the full game |
+| Steam Deck (SteamOS) | Played on a couple of missions, not the full game |
 | Other Linux systems | Not tested. Feel free to try, but there is no guarantee and no support. If yours needs changes, fork this repository and make your own build |
+
+**How far testing has come:** people have only played a couple of missions in co-op so far. Nobody has played the whole campaign through
+with this mod yet, so some missions may have problems we don't know about. If you find one, please [report it](#reporting-a-problem).
 
 ## Install
 The ready-made pre-release is the recommended way; you don't have to build anything.

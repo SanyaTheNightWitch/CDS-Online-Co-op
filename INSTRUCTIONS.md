@@ -248,8 +248,8 @@ came with DesertStormFix and has nothing to do with the online part.
 
 - Old saves from the middle of a mission can crash the game while loading, if
   the mod has changed that mission since. Start the mission again instead.
-- This is a beta. Co-op has only been played by a few people, and not every
-  mission from start to end. Expect problems, and please report them.
+- This is a beta. People have only played a couple of missions in co-op, not the
+  full campaign. Expect problems, and please report them.
 - The invite is answered in Steam's chat or friends window. Steam's overlay
   inside the game may not open.
 - Not online yet: loading a save together.
