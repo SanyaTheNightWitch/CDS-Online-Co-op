@@ -1,7 +1,23 @@
 # Building CDS Online Co-op
 
-Just want to play? Take the download from Releases; you need none of this. Nothing here is from the game.
+Just want to play? Take the ready-made pre-release from [Releases](../../releases); that is the recommended way and you need none of this.
+Nothing here is from the game.
 
+## Short version
+1. Install [Git](https://git-scm.com) and [Visual Studio](https://visualstudio.microsoft.com) 2022 or newer with "Desktop development with C++".
+2. Get the source (Code > Download ZIP, or `git clone`).
+3. In a Developer PowerShell, in the `plugin` folder:
+
+       cmake -S . -B build-clean -A Win32 -DDS_CLEAN=ON
+       cmake --build build-clean --config RelWithDebInfo
+
+4. Install the mod with the setup program from Releases, then copy `build-clean/RelWithDebInfo/dinput8.dll` over the one in the game folder.
+   On a Steam Deck that file is called `dsfix32.dll`.
+
+The setup program has already put `steam_api.dll` and dgVoodoo in place, so you need neither for this. You only need to download them to
+pack a whole release yourself; see the end of this page. Your co-op partner needs the same build as you.
+
+## What is where
 | Folder | What it is |
 |---|---|
 | `plugin/` | C++ source of `dinput8.dll`: online co-op, tanks, HUD, loadouts, sandbox. Based on DesertStormFix |

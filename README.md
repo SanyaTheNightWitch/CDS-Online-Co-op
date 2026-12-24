@@ -19,7 +19,9 @@ full screen, their own two soldiers and their own menus.
 | Other Linux systems | Not tested. Feel free to try, but there is no guarantee and no support. If yours needs changes, fork this repository and make your own build |
 
 ## Install
-1. Download `CDS-Online-Co-op-0.1-beta.zip` from **Releases** and unzip it.
+The ready-made pre-release is the recommended way; you don't have to build anything.
+
+1. Download `CDS-Online-Co-op-0.1-beta.zip` from [Releases](../../releases) and unzip it.
 2. Windows: close the game, run `DesertStormModSetup.exe`, press **Install**. Windows may warn that the program isn't signed.
    Steam Deck: in desktop mode, double-click **Install on Steam Deck**.
 3. Start the game from Steam as usual.
@@ -65,7 +67,9 @@ Open an issue with the mission, what happened, and `DesertStormFix.log` from the
 sends no reports by itself. The log can hold Steam names and network addresses, so look through it before you post it in public.
 
 ## Source and building
-[BUILD.md](BUILD.md) explains how to build everything. Fork it if you want to take it somewhere else.
+The full source is here. For playing, use the pre-release above. If you would rather build it yourself, or change it,
+[BUILD.md](BUILD.md) shows how, step by step. Valve's `steam_api.dll` and dgVoodoo are not in the source: BUILD.md says where to download
+them. Fork it if you want to take it somewhere else.
 
 ## Credits and licence
 Built on **DesertStormFix** and **PivotalModKit** by [eSKylezZ](https://github.com/eSKylezZ). Controller pictures by
