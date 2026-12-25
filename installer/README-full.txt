@@ -1,5 +1,5 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.22 beta. Unfinished. Unofficial fan mod.
+Version 0.23 beta. Unfinished. Unofficial fan mod.
 =====================================================================
 
 IN SHORT

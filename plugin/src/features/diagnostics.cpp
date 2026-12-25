@@ -79,7 +79,16 @@ void __cdecl GameLog(const char* fmt, ...) {
     va_end(args);
     if (!ok) return;
     Trim(text);
-    if (text[0]) dslog::Write("[game] %s", text);
+    // Some come with every frame (after a loaded save two a frame, for good): five times each, then no more of that one.
+    static struct { uint32_t hash, times; } last[16];
+    static int next = 0;
+    uint32_t hash = 2166136261u, times = 1;
+    for (const char* c = text; *c; ++c) hash = (hash ^ static_cast<uint8_t>(*c)) * 16777619u;
+    int at = 0;
+    while (at < 16 && last[at].hash != hash) ++at;
+    if (at < 16) times = ++last[at].times;
+    else last[next] = {hash, 1}, next = (next + 1) % 16;
+    if (text[0] && times <= 6) dslog::Write("[game] %s%s", text, times == 6 ? "  (and so on, not written down any more)" : "");
 }
 
 #endif

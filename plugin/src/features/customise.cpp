@@ -558,6 +558,23 @@ std::string CurrentChoice(const Member& m) {
     return v + ";" + GrenadeSet(m.soldier);
 }
 
+// Mission 1 with two players: Foley starts in his cell and has nothing until he is let out (soldier +0x284 bit 0x200 is cleared
+// then, see FreePrisoners). At the opening he always is one, whether the mission has set the bit yet or not.
+bool Prisoner(uint8_t* soldier) {
+    if (_stricmp(g_level, "VS_MISSION1.ENV") && _stricmp(g_level, "MISSION1.ENV")) return false;
+    return (*reinterpret_cast<uint32_t*>(soldier + 0x284) & 0x200) || (!g_mid && RoleOf(soldier) == 1);
+}
+
+// What is remembered of him for the next mission: a prisoner's empty hands aren't a choice, his weapons stay as they were.
+std::string KeptChoice(const Member& m, const std::string& before) {
+    const std::string now = CurrentChoice(m);
+    if (!Prisoner(m.soldier)) return now;
+    size_t a = now.find(';'), b = before.find(';');
+    if (a != std::string::npos) a = now.find(';', a + 1);
+    if (b != std::string::npos) b = before.find(';', b + 1);
+    return a == std::string::npos || b == std::string::npos ? before : now.substr(0, a) + before.substr(b);
+}
+
 // Applies a kit string where it still fits (weapons found in this mode and loadable in this level).
 void ApplyChoice(const Member& m, const std::string& value) {
     std::vector<std::string> part;
@@ -572,6 +589,7 @@ void ApplyChoice(const Member& m, const std::string& value) {
     if (uniform >= 0 && uniform < kSides && index >= 0 && index < SkinCount(uniform, m.role) && Selectable(uniform, m.role, index))
         if (uint8_t* entry = SkinEntry(uniform, m.role, index))
             if (entry != *reinterpret_cast<uint8_t**>(m.soldier + 0x2A68)) ApplySkin(m.soldier, entry);
+    if (Prisoner(m.soldier)) return dslog::Write("Customise: %s is a prisoner - no weapons until he is free", kRoleNames[m.role]);
     const Slot slots[3] = {Slot::Main, Slot::Sidearm, Slot::Launcher};
     for (int k = 0; k < 3; ++k) {
         const std::string& want = part[2 + k];
@@ -614,8 +632,12 @@ void SaveChoices() {
     bool fallback;
     if (!OpenChoiceKey(&key, &fallback)) return;
     for (int i = 0; i < g_squadCount; ++i)
-        if (!Linked() || OwnerOf(g_squad[i].soldier) == features::NetPlayer())
-            SetChoiceString(key, fallback, ChoiceValue(g_squad[i].role), CurrentChoice(g_squad[i]));
+        if (!Linked() || OwnerOf(g_squad[i].soldier) == features::NetPlayer()) {
+            char before[512] = {};
+            GetChoiceString(ChoiceValue(g_squad[i].role), before, sizeof before);
+            const std::string keep = KeptChoice(g_squad[i], before);
+            if (!keep.empty()) SetChoiceString(key, fallback, ChoiceValue(g_squad[i].role), keep);
+        }
     RegCloseKey(key);
 }
 
@@ -890,6 +912,7 @@ void OpenMidOnline(int p) {
     if (!player || !living(player)) return;
     if (features::Flying(p)) return say("LOADOUT: LEAVE THE FREE CAMERA FIRST");
     if (seated(player)) return say("LOADOUT: GET OUT OF THE VEHICLE FIRST");
+    if ((*reinterpret_cast<uint32_t*>(player + 0x284) & 0x200) && Prisoner(player)) return say("LOADOUT: NOT WHILE YOU ARE A PRISONER");
     if (g_phase != Phase::Open) {
         FindSquad();
         int n = 0;
@@ -944,7 +967,7 @@ void Close() {
     if (!g_mid && !g_linkedLevel && !OwnKits() && !BootCamp()) SaveChoices();   // (carried / mission kits aren't choices)
     if (Linked()) {
         for (int i = 0; i < g_squadCount; ++i) {   // for the next mission
-            const std::string kit = CurrentChoice(g_squad[i]);
+            const std::string kit = KeptChoice(g_squad[i], g_netKits[g_squad[i].role]);
             strcpy_s(g_netKits[g_squad[i].role], kit.size() < features::kKitText ? kit.c_str() : "");
             dslog::Write("Customise: %s ends with %s", kRoleNames[g_squad[i].role], kit.c_str());
         }
@@ -1014,6 +1037,7 @@ uint32_t ReadInput() {
 // A row a Lua mission fixed for this soldier (game.kit with lock): uniform / soldier rows when it set a uniform, the
 // kit rows it named.
 bool RowLocked(const Member& m, int row) {
+    if (row >= kRowMain && row <= kRowGrenades && Prisoner(m.soldier)) return true;
     const ScriptKit* k = KitRule(m.soldier);
     if (!k || !k->lock) return false;
     if (row == kRowUniform || row == kRowFace) return !k->uniform.empty();
@@ -1722,6 +1746,7 @@ void DrawScreen(float W, float H) {
         case kRowLauncher: KitText(m.soldier, Slot::Launcher, value, sizeof value); break;
         case kRowGrenades: KitText(m.soldier, Slot::Grenades, value, sizeof value); break;
         }
+        if (r >= kRowMain && r <= kRowGrenades && Prisoner(m.soldier)) strcpy_s(value, r == kRowMain ? "NONE - PRISONER" : "-");
         const float maxW = W * 0.27f;
         std::string shown = value;
         if (HasOptions(m, r)) {   // "< value >" only when Left / Right would change something
@@ -1756,6 +1781,12 @@ void features::ReadScreen(uint16_t& keys, uint16_t& spot) {
     keys = static_cast<uint16_t>(ReadInput()), spot = static_cast<uint16_t>(ClickHere());
 }
 void features::OwnKits(char (&kits)[4][kKitText]) {
+    if (const char* t = ProbeTest() ? testenv("DS_KITS") : nullptr) {   // tests: "<Bradley's>|<Foley's>"
+        const char* cut = strchr(t, '|');
+        memset(kits, 0, sizeof kits);
+        if (cut && cut - t < static_cast<int>(kKitText) && strlen(cut + 1) < kKitText) memcpy(kits[0], t, cut - t), strcpy_s(kits[1], cut + 1);
+        return;
+    }
     for (int role = 0; role < 4; ++role) {
         char name[16], buf[512] = {};
         snprintf(name, sizeof name, "LoadoutCoop%d", role);

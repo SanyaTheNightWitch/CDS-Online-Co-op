@@ -1,5 +1,15 @@
 # Changes
 
+## 0.23 beta
+Both players need this version: 0.23 does not join 0.22.
+
+Fixed
+- Mission 1: Foley no longer has weapons from the loadout screen while he is a prisoner. His weapon rows say NONE - PRISONER and the loadout key is refused until he is out of his cell. The weapons you chose for him are kept for mission 2
+- STATISTICS: soldiers who were given another SOLDIER on the loadout screen were not counted (shots, hits, kills)
+
+Changed
+- The log says what your squad picks up during a mission, such as the C4 in mission 1, and no longer fills up with one message of the game repeated every frame
+
 ## 0.22 beta
 Both players need this version: 0.22 does not join 0.21.
 

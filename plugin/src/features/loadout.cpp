@@ -628,9 +628,24 @@ void Unlock(const char* id) {
     dslog::Write("Loadout: %s unlocked (%s)", id, mode ? "co-op" : "single player");
 }
 
+// What the player's squad picks up goes to the log (the mission's own things, such as the C4 of mission 1, have a number).
+void NoteFound(uint8_t* soldier, uint8_t* item) {
+    static int left = 300;
+    __try {
+        auto* def = item ? *reinterpret_cast<uint8_t**>(item + 0x24) : nullptr;
+        auto* entry = *reinterpret_cast<void**>(soldier + 0x2A68);   // one of the squad
+        const char* id = def ? *reinterpret_cast<const char**>(def + 4) : nullptr;
+        if (!entry || !id || !(*reinterpret_cast<uint32_t*>(soldier + 0xC) & 1) || left <= 0) return;
+        --left;
+        const char* who = reinterpret_cast<const char*(__fastcall*)(uint8_t*)>(0x437070)(soldier);
+        dslog::Write("Picked up: %s (no. %d) by %s", id, *reinterpret_cast<int*>(item + 8), who ? who : "?");
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
 int __fastcall AddItemHook(uint8_t* soldier, void* /*edx*/, uint8_t* item, int a, int b) {
     const int r = g_addItem(soldier, item, a, b);
-    if (!g_kitSwapping) Unlock(SquadWeaponId(soldier, item));   // picked up during play
+    if (!g_kitSwapping) Unlock(SquadWeaponId(soldier, item)), NoteFound(soldier, item);   // picked up during play
     return r;
 }
 }  // namespace

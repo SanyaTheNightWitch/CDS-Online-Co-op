@@ -1035,6 +1035,11 @@ int __cdecl LevelInit(const char* name) {
     g_luaLevel = name && EndsWith(name, ".lua");
     g_archive = g_luaLevel ? ReadArchiveDirective(name) : std::string();
     if (g_luaLevel) dslog::Write("Script: level %s, archive %s", name, g_archive.empty() ? "(default)" : g_archive.c_str());
+    static const char* save = features::ProbeTest() ? testenv("DS_LOADSAVE") : nullptr;   // tests: this level from a (copied) save
+    if (save && g_luaLevel) {
+        dslog::Write("Test: save %s read: %d", save, reinterpret_cast<int(__thiscall*)(void*, const char*)>(0x449B73 + 5 + *reinterpret_cast<int*>(0x449B74))(*reinterpret_cast<void**>(0x60EDC4), save));
+        save = nullptr;
+    }
     return reinterpret_cast<int(__cdecl*)(const char*)>(kLevelInit)(name);
 }
 

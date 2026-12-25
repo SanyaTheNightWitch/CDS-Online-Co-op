@@ -452,6 +452,38 @@ void PoseEveryone() {
 }
 }  // namespace
 
+void LogCarried() {
+    // DS_PICKUP="<frame>:<object id>,...": player 1 picks these up
+    static const char* const picks = features::ProbeTest() ? testenv("DS_PICKUP") : nullptr;
+    for (const char* p = picks; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : nullptr) {
+        uint32_t frame = 0, id = 0;
+        auto* mgr = *reinterpret_cast<uint8_t**>(0x63C9A0);
+        auto* s = *reinterpret_cast<uint8_t**>(0x60F8C8);
+        if (sscanf(p, "%u:%u", &frame, &id) != 2 || frame != g_tick || !mgr || !s) continue;
+        auto* o = reinterpret_cast<uint8_t*(__thiscall*)(void*, uint32_t)>(0x4CA660)(mgr, id);
+        dslog::Write("Test: object %u in play %d, picked up", id, o ? *reinterpret_cast<uint32_t*>(o + 0xC) & 1 : -1);
+        if (o) reinterpret_cast<void(__thiscall*)(void*, void*)>(0x432070)(s, o);
+    }
+    static const bool carry = testenv("DS_CARRY") != nullptr;   // tests: what the players carry
+    if (carry && features::ProbeTest() && (g_tick == 30 || g_tick % 300 == 0))
+        for (int p = 0; p < 2; ++p) {
+            auto* s = *reinterpret_cast<uint8_t**>(0x60F8C8 + p * 0x478);
+            auto** inv = s ? *reinterpret_cast<uint8_t***>(s + 0x26B8) : nullptr;
+            if (!inv) continue;
+            std::string line;
+            for (int i = 0; i < 25; ++i)
+                if (uint8_t* it = inv[i]) {
+                    auto* def = *reinterpret_cast<uint8_t**>(it + 0x24);
+                    const char* id = def ? *reinterpret_cast<const char**>(def + 4) : nullptr;
+                    char one[96];
+                    snprintf(one, sizeof one, " %d:%s#%d(%d+%d)", i, id ? id : "?", *reinterpret_cast<int*>(it + 8), *reinterpret_cast<int*>(it + 0x80), *reinterpret_cast<int*>(it + 0x54));
+                    line += one;
+                }
+            dslog::Write("Test: tick %u, player %d (captive %d) at %.0f %.0f %.0f carries%s", g_tick, p + 1, *reinterpret_cast<uint32_t*>(s + 0x284) >> 9 & 1, *reinterpret_cast<float*>(s + 0x30),
+                         *reinterpret_cast<float*>(s + 0x34), *reinterpret_cast<float*>(s + 0x38), line.c_str());
+        }
+}
+
 void features::ProbeFrame() {   // before each frame
     if (!g_level) return;
     ++g_tick, g_calls = 0;
@@ -502,6 +534,7 @@ void features::ProbeFrame() {   // before each frame
         auto unit = [](int i) { auto* s = *reinterpret_cast<uint8_t* const*>(0x60F5B8 + i * 0x478 + 0x310); return s ? *reinterpret_cast<const int*>(s + 8) : -1; };
         dslog::Write("Probe: walked %.0f and %.0f, soldiers %d and %d", walked[0], walked[1], unit(0), unit(1));
     }
+    LogCarried();
     if (g_tick % 300 == 0) dslog::Write("Probe: tick %u, front end 0x%X, cutscene %d", g_tick, *reinterpret_cast<uint32_t*>(0x617C18), *reinterpret_cast<uint8_t**>(0x63C948) ? (*reinterpret_cast<uint8_t**>(0x63C948))[0x1B8C] & 1 : -1);
     uint32_t h = 2166136261u;
     int units = 0;

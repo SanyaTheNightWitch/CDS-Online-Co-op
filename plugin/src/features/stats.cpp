@@ -20,7 +20,7 @@
 
 namespace {
 constexpr uint32_t kObjectManager = 0x63C9A0, kSquadTeam = 0x5F9B94, kFrontEndState = 0x617C18, kDispatchMode = 0x60EC8C, kLevelName = 0x606880;
-constexpr uint32_t kCounters = 0x2C74, kNameOf = 0x437070, kMultiplayer = 0x4608E0;
+constexpr uint32_t kCounters = 0x2C74, kMultiplayer = 0x4608E0;
 constexpr int kMen = 4, kCounts = 9;
 const char* const kNames[kMen] = {"BRADLEY", "FOLEY", "CONNORS", "JONES"};
 enum Count { kShots, kHits, kHead, kTorso, kSoldiers, kVehicles, kHitsTaken, kDown, kTime };
@@ -65,12 +65,12 @@ bool InMission() {
     return *reinterpret_cast<uint32_t*>(kFrontEndState) == 0xE && !*reinterpret_cast<int*>(kDispatchMode) && level[0] && _strnicmp(level, "frontend", 8) != 0 &&
            !reinterpret_cast<int(__cdecl*)()>(kMultiplayer)();   // (versus counts nothing)
 }
+// By his part in the squad, not by his name: that is another one as soon as a player gives him another SOLDIER on the loadout screen.
+// (The same rule as FindSquad in customise.cpp: people under escort are in the team too, but have no entry of their own.)
 int ManOf(uint8_t* soldier) {
-    const char* name = reinterpret_cast<const char*(__fastcall*)(uint8_t*)>(kNameOf)(soldier);
-    if (!name) return -1;
-    for (int i = 0; i < kMen; ++i)
-        if (!_strnicmp(name, kNames[i], strlen(kNames[i]))) return i;
-    return -1;
+    auto* def = At<uint8_t*>(soldier, 0x24);
+    const int role = def ? At<int8_t>(def, 0x1C7) : -1;
+    return role >= 0 && role < kMen && At<void*>(soldier, 0x2A68) ? role : -1;
 }
 
 void Read() {
@@ -280,7 +280,7 @@ void stats::OnFrame() {
         g_part %= 1000, g_saved.mission.seconds += s, g_saved.all.seconds += s;
     }
     g_clock = now;
-    if (now - g_savedAt > 60000) g_dirty = true, Save();
+    if (now - g_savedAt > (features::ProbeTest() ? 10000u : 60000u)) g_dirty = true, Save();
 }
 void stats::Apply() {
     dslog::Write(patch::HookCall(kWonCall, reinterpret_cast<const void*>(&Won), kWon) ? "[ok]   Statistics" : "[fail] Statistics: missions won aren't counted");
