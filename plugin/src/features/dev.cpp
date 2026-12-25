@@ -403,7 +403,14 @@ DWORD WINAPI MuteThread(void*) {
 }
 
 // Background mode: the game must never take the mouse of whoever uses the PC (its window sits off-screen).
-BOOL WINAPI NoSetCursorPos(int, int) { return TRUE; }
+// DS_RECENTRE: as if the mouse moved all the time; what the game would do to the real pointer is done to the test's (click.cpp).
+BOOL WINAPI NoSetCursorPos(int, int) {
+#ifndef DS_DIST
+    static const bool sim = features::ProbeTest() && testenv("DS_RECENTRE");
+    if (sim && !features::MouseFree()) features::TestPointerCentre();
+#endif
+    return TRUE;
+}
 HWND WINAPI NoSetCapture(HWND) { return nullptr; }
 #endif
 
@@ -439,6 +446,7 @@ void features::ApplyDevBackground() {
     if (patch::Matches(0x411390, &jne, 1)) patch::Write(0x411390, &jmp, 1);
     g_background = true;
     patch::HookIndirectCall(0x44B4E1, reinterpret_cast<const void*>(&NoSetCursorPos), 0x5D8268);  // mounted gun re-centre
+    if (const uint8_t je[] = {0x74, 0x4F}, nops[] = {0x90, 0x90}; ProbeTest() && testenv("DS_RECENTRE") && patch::Matches(0x44B496, je, 2)) patch::Write(0x44B496, nops, 2);
     patch::HookIndirectCall(0x538363, reinterpret_cast<const void*>(&NoSetCapture), 0x5D8214);
     patch::HookIndirectCall(0x55E08A, reinterpret_cast<const void*>(&NoSetCapture), 0x5D8214);
     CloseHandle(CreateThread(nullptr, 0, MuteThread, nullptr, 0, nullptr));

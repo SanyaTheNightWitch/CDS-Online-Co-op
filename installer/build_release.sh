@@ -2,7 +2,7 @@
 # Builds release/CDS-Online-Co-op-<version>[-debug].zip out of an already built plugin (plugin/build-clean or plugin/build).
 # build_release.sh <plugin source, configured> <PivotalModKit> <built Mods folder> <unzipped dgVoodoo 2 download>
 set -e
-here="$(cd "$(dirname "$0")" && pwd)"; psx="$1"; kit="$2"; mods="$3"; dgv="$4"; ver="${VER:-0.23-beta}"
+here="$(cd "$(dirname "$0")" && pwd)"; psx="$1"; kit="$2"; mods="$3"; dgv="$4"; ver="${VER:-0.24-beta}"
 out="$here/../release"; t="$(mktemp -d)"; name="CDS-Online-Co-op-$ver"
 case "${EDITION:-clean}" in   # clean: for players. debug: the same with the test tools (the two can play together)
   clean) build="$psx/build-clean"; note="" ;; debug) build="$psx/build"; name="$name-debug"; note=" - DEBUG VERSION" ;; *) echo "EDITION is clean or debug"; exit 1 ;; esac

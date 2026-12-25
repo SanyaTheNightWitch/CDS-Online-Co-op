@@ -28,6 +28,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/log.h"
@@ -1330,6 +1331,8 @@ void NextTurn() {
 uint32_t Click(int id, int arrow);
 // 0 = nothing, else the spot + 1, + 0x100 for the arrow on its left, + 0x200 on its right
 uint32_t ClickHere() {
+    static uint32_t waits = 0;   // START MISSION / BACK TO THE MISSION count when the button is let go: held, it would be the first shot
+    if (waits && !*reinterpret_cast<const int*>(0x754C0C)) return std::exchange(waits, 0u);
     if (!MouseHere() || !click::Pressed()) return 0;
     int id = -1;
     const int arrow = click::Arrow(&id);
@@ -1337,6 +1340,7 @@ uint32_t ClickHere() {
         if (arrow) break;
         if (click::In(a.x, a.y, a.w, a.h)) id = a.id;
     }
+    if (id == kSpotAccept || id == kSpotPlay) return waits = id + 1, 0;
     return id < 0 ? 0 : id + 1 | (arrow < 0 ? 0x100 : arrow > 0 ? 0x200 : 0);
 }
 uint32_t Clicked(uint32_t spot) {
@@ -1872,6 +1876,7 @@ bool features::ObjectiveMap(float x, float y, float w, float h, int chosen) {
     return there;
 }
 bool features::CustomiseOpen() { return g_phase == Phase::Open; }
+bool features::CustomiseMine() { return g_phase == Phase::Open && (!Linked() || !g_mid || g_screens[features::NetPlayer()].open); }
 
 void features::ResetScriptLoadout() {
     g_scriptKits.clear();

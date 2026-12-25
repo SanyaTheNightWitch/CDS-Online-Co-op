@@ -272,6 +272,9 @@ def build(kit, data, game, level, dll, selftest=False, install=None):
             g.write(f.read())                             # what the editor writes, for reference
     with open(os.path.join(HERE, "spawner.lua"), encoding="utf-8") as f:
         body = f.read()
+    if level.upper() == "MISSION1":                       # the helicopter that never went away
+        with open(os.path.join(HERE, "mission1_helicopter.lua"), encoding="utf-8") as f:
+            body += f.read()
     if level.upper() == "MISSION6":                       # the pilots who didn't come to the helicopter
         with open(os.path.join(HERE, "mission6_pilots.lua"), encoding="utf-8") as f:
             body += f.read()

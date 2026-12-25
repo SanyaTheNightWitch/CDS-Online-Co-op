@@ -25,6 +25,7 @@
 #include "core/patch.h"
 #include "core/settings.h"
 #include "features/features.h"
+#include "features/pausemenu.h"
 
 namespace {
 constexpr uint32_t kFullscreenImm = 0x448750;    // mov dword ptr [ebp+0x66c8], <imm32> at 0x44874A
@@ -205,8 +206,14 @@ void __cdecl StyleCheck() {
     }
 }
 
-// Replaces FUN_004112B0 (called each active frame and on move / size / focus).
+// Replaces FUN_004112B0 (called each active frame and on move / size / focus). Only somebody who plays is held in the window; in menus the
+// pointer may leave it (another screen, another program).
 void __cdecl ClipToWindow() {
+    static int free = -1, told = 0;
+    if (const bool now = features::MouseFree(); free != static_cast<int>(now)) {
+        free = now;
+        if (told++ < 60) dslog::Write("Display: mouse %s", now ? "free (menu or film)" : "held in the window (playing)");
+    }
     if (features::DevBackground()) return;  // dev background tests: never clip the PC user's mouse
     if (features::LocalTest() && !features::GameFocused()) return;   // the other window has it
     HWND wnd = *reinterpret_cast<HWND*>(kGameWindow);
@@ -220,7 +227,7 @@ void __cdecl ClipToWindow() {
         if (IsIconic(wnd) || !GetClientRect(wnd, &r)) return;
         MapWindowPoints(wnd, nullptr, reinterpret_cast<POINT*>(&r), 2);
     }
-    ClipCursor(&r);
+    ClipCursor(free ? nullptr : &r);
 }
 
 BOOL WINAPI ScreenToGame(HWND wnd, POINT* pt) {
@@ -349,11 +356,11 @@ void Kept(const char* what) {
     if (++g_kept <= 3) dslog::Write("Display: mouse left alone, the game isn't in front (%s)", what);
 }
 BOOL WINAPI ClipCursorInFront(const RECT* r) {
-    if (!r || InFront()) return g_clipCursor(r);
+    if (!r || InFront()) return g_clipCursor(features::MouseFree() ? nullptr : r);
     return Kept("hold"), TRUE;
 }
 BOOL WINAPI SetCursorPosInFront(int x, int y) {
-    if (InFront()) return g_setCursorPos(x, y);
+    if (InFront()) return features::MouseFree() || g_setCursorPos(x, y);   // (the game puts it back in the middle after every move, over our screens too)
     return Kept("move"), TRUE;
 }
 void CALLBACK FrontChanged(HWINEVENTHOOK, DWORD, HWND wnd, LONG, LONG, DWORD, DWORD) {
@@ -390,6 +397,15 @@ void HoldTestWindow(HWND wnd) {
     const bool set = Catch("SetWindowPos", &SetWindowPosHeld, g_setWindowPos), move = Catch("MoveWindow", &MoveWindowHeld, g_moveWindow);
     dslog::Write("Display: test window held in place (%d, %d)", set, move);
 }
+}
+// Every menu: the game's own ones, the briefing and the pause (front-end state), and ours, which are drawn over the running mission.
+bool features::MouseFree() {
+#ifndef DS_DIST
+    static const bool old = ProbeTest() && testenv("DS_OLDMOUSE");
+    if (old) return false;
+#endif
+    const auto* state = *reinterpret_cast<const uint8_t* const*>(0x63C948);
+    return *reinterpret_cast<const uint32_t*>(0x617C18) != 0xE || CustomiseMine() || pausemenu::Shown() || (state && (state[0x1B8C] & 1));   // (a film)
 }
 void features::KeepPlace() {
     HWND wnd = At<HWND>(Renderer(), 0x14);

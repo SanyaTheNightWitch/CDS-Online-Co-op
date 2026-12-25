@@ -196,5 +196,11 @@ void click::Apply() {
 }
 
 #ifndef DS_DIST
+void features::TestPointerCentre() {
+    const auto* r = *reinterpret_cast<const uint8_t* const*>(0x63C924);
+    if (r) g_testX = *reinterpret_cast<const int*>(r + 0x40688) / 2, g_testY = *reinterpret_cast<const int*>(r + 0x4068C) / 2;
+}
 bool features::TestPointer(int& x, int& y) { return x = g_testX, y = g_testY, true; }
+#else
+void features::TestPointerCentre() {}   // (dev.cpp is whole in the test build of the clean version)
 #endif

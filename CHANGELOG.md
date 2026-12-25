@@ -1,5 +1,15 @@
 # Changes
 
+## 0.24 beta
+Both players need this version: 0.24 does not join 0.23.
+
+Fixed
+- The mouse was locked on the briefing and loadout screens and could hardly be used there. In every menu, the briefing, the pause and films it now moves freely and can leave the window; it is only held while you control your soldier
+- Mission 1: the helicopter that takes off flies away and disappears. In the original game it stays in the air at the edge of the map for the rest of the mission
+
+Changed
+- START MISSION, READY and BACK TO THE MISSION react when the mouse button is let go, so that the same click can't fire a shot
+
 ## 0.23 beta
 Both players need this version: 0.23 does not join 0.22.
 

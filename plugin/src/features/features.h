@@ -28,6 +28,7 @@ void ApplyFontSharp();   // sharper text: font texture enlarged to the HUD scale
 void ApplyControls();    // Options -> CONTROLS: keyboard & mouse / controller (per-player pad layouts)
 void ApplyMouse();       // mouse acceleration off by default (game option, value kept in our settings)
 bool TestPointer(int& x, int& y);   // click.cpp: test runs
+void TestPointerCentre();
 void ApplyMenus();       // menu lists: the pointer selects only when moved; overwrite question defaults to YES
 void ApplyFollowers();   // the Emir / Franklin: player-controllable followers with a pistol (followers.cpp)
 void OnFrameFollowers();
@@ -101,6 +102,8 @@ void SetSceneFog(bool on, uint32_t colour, float start, float end);  // graphics
 void SceneFogBegin();
 bool LoadoutUsesFillers();
 void RequestLoadout(int player = 0);       // the squad screen during a mission (customise.cpp), on the next frame
+bool MouseFree();            // a menu of any sort is up: the pointer moves freely and may leave the window (display.cpp)
+bool CustomiseMine();        // ... and this PC's player is choosing
 bool CustomiseOpen();        // squad customise screen is up (customise.cpp)
 // Lua missions' loadout rules (customise.cpp, set by scripthost.cpp's game.kit / game.briefing / game.loadout)
 void ResetScriptLoadout();
