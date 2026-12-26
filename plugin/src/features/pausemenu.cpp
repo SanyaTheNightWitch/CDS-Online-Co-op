@@ -21,17 +21,22 @@
 #include "features/stats.h"
 
 namespace {
-enum Page { kNone, kMenu, kObjectives, kStatistics, kOptions, kKeyboard, kKeys, kProfiles, kController, kPages };
+enum Page { kNone, kMenu, kObjectives, kStatistics, kOptions, kKeyboard, kKeys, kProfiles, kController, kWho, kPages };
 enum Row { kResume, kRowObjectives, kRowStatistics, kRowOptions, kLeave, kMusic, kFx, kAssist, kLook, kTag, kRowKeyboard, kRowController, kRowKeys, kRowProfiles,
-           kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack, kRowInvite };
+           kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack, kRowInvite, kRowWho, kMan0, kMan1, kMan2, kMan3 };
 const std::vector<int> kRowsOf[kPages] = {{}, {kResume, kRowObjectives, kRowStatistics, kRowOptions, kLeave}, {}, {},
                                           {kMusic, kFx, kAssist, kLook, kTag, kRowKeyboard, kRowController, kRowBack},
-                                          {kRowKeys, kRowProfiles, kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack}, {}, {}, {}};
+                                          {kRowKeys, kRowProfiles, kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack}, {}, {}, {}, {kMan0, kMan1, kMan2, kMan3, kRowBack}};
 const std::vector<int>& RowsNow(int page) {   // (the host's menu: a friend can be invited while there is a free seat)
-    static const std::vector<int> inviting = {kResume, kRowObjectives, kRowStatistics, kRowOptions, kRowInvite, kLeave};
-    return page == kMenu && !features::InviteRow(0, false).empty() ? inviting : kRowsOf[page];
+    if (page != kMenu) return kRowsOf[page];
+    static std::vector<int> rows;
+    rows = {kResume, kRowObjectives, kRowStatistics, kRowOptions};
+    if (features::MayDeal()) rows.push_back(kRowWho);
+    if (!features::InviteRow(0, false).empty()) rows.push_back(kRowInvite);
+    rows.push_back(kLeave);
+    return rows;
 }
-const int kParent[kPages] = {kNone, kNone, kMenu, kMenu, kMenu, kOptions, kKeyboard, kKeyboard, kOptions};
+const int kParent[kPages] = {kNone, kNone, kMenu, kMenu, kMenu, kOptions, kKeyboard, kKeyboard, kOptions, kMenu};
 enum : uint32_t { kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kAccept = 16, kBack = 32, kSave = 64, kClear = 128 };
 constexpr int kKeyPages = 4, kProfileRows = 4;
 constexpr uint32_t kWhite = 0xFFFFFFFF, kDim = 0xFFA0A8B0, kGold = 0xFFE8C060, kBackdrop = 0xFF12161A, kPanel = 0xFF1C2228, kChosen = 0xFF3A4652;
@@ -172,6 +177,7 @@ void Change(int row, int step) {
     if (row == kAssist) padlayout::SetAimAssist(0, (padlayout::AimAssist(0) + step + padlayout::kAssistLevels) % padlayout::kAssistLevels);
     if (row == kTag) features::SetPlayerTag(!features::PlayerTag());
     if (row == kRowInvite) features::InviteRow(step, false);
+    if (row >= kMan0 && row <= kMan3) features::DealRow(row - kMan0, step);
     if (row == kLook) padlayout::SetLookSensitivity(0, padlayout::LookSensitivity(0) + step * padlayout::kLookStep);
 }
 void Choose(int row) {
@@ -191,6 +197,11 @@ void Choose(int row) {
         case kAssist:
         case kTag: Change(row, 1); break;
         case kRowInvite: features::InviteRow(0, true); break;
+        case kRowWho: Go(kWho); break;
+        case kMan0:
+        case kMan1:
+        case kMan2:
+        case kMan3: Change(row, 1); break;
         case kLeave:
             if (g_sure) g_left = true, Go(kNone);
             else g_sure = true;
@@ -319,6 +330,11 @@ std::string RowText(int row) {
         case kRowStatistics: return "STATISTICS";
         case kRowOptions: return "OPTIONS";
         case kRowInvite: return features::InviteRow(0, false);
+        case kRowWho: return "WHO PLAYS WHOM";
+        case kMan0:
+        case kMan1:
+        case kMan2:
+        case kMan3: return features::DealRow(row - kMan0, 0);
         case kLeave: return g_sure ? "LEAVE?  PRESS AGAIN TO PLAY ON ALONE" : "LEAVE THE CO-OP GAME";
         case kMusic: return percent("MUSIC VOLUME", Percent("VolumeMusic", false));
         case kFx: return percent("FX VOLUME", Percent("VolumeFx", false));
@@ -361,7 +377,7 @@ void Draw() {
     Fill(x - edge, y - edge, w + edge * 2, h + edge * 2, 0xFFC8A040);
     Fill(x, y, w, h, kBackdrop);
     const float left = x + w * 0.06f, wide = w * 0.88f, rowH = H * 0.062f, line = H * 0.034f, foot = y + h - H * 0.03f;
-    static const char* const kTitles[kPages] = {"GAME PAUSED", "GAME PAUSED", "OBJECTIVES", "STATISTICS", "OPTIONS", "KEYBOARD & MOUSE", "KEY ASSIGNMENT", "KEY PROFILES", ""};
+    static const char* const kTitles[kPages] = {"GAME PAUSED", "GAME PAUSED", "OBJECTIVES", "STATISTICS", "OPTIONS", "KEYBOARD & MOUSE", "KEY ASSIGNMENT", "KEY PROFILES", "", "WHO PLAYS WHOM"};
     const char* title = kTitles[g_page];
     Text(large, title, W / 2, y + H * 0.07f, kGold, true);
     const float top = y + H * 0.115f;
@@ -425,6 +441,7 @@ void Draw() {
             click::Note(font, text, static_cast<int>(tx), static_cast<int>(ty), i);
             g_areas.push_back({i, left, ry, wide, rowH * 0.88f});
         }
+        if (g_page == kWho) Text(font, "SOLDIERS BEING PLAYED STAY WITH THEIR PLAYER", W / 2, top + 6.6f * rowH, kDim, true);
         const int here = features::OnlineNow().count;
         Text(font, g_silent ? "NO ANSWER FROM THE OTHER PLAYER" : g_other ? "THE OTHER PLAYER'S MENU IS OPEN TOO" : here > 2 ? "PAUSED FOR EVERYBODY. THIS MENU IS ONLY YOURS" : here < 2 ? "OTHERS CAN JOIN WHILE YOU PLAY" : "PAUSED FOR BOTH. THIS MENU IS ONLY YOURS", W / 2, top + static_cast<float>(rows.size()) * rowH + line * 1.2f,
              g_silent || g_other ? kGold : kDim, true);

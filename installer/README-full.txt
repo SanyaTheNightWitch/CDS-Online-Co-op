@@ -1,18 +1,29 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.3.1 test. Up to four players. Unfinished. Unofficial fan mod.
+Version 0.3.2 test. Up to four players. Unfinished. Unofficial fan mod.
 =====================================================================
 
 THIS IS A TEST VERSION
 It is for trying out co-op with three and four players and joining a game that
-is already running. So far it has only been tried by automatic players in
-several copies of the game on one PC, where all games stayed the same. Nobody
-has played it on real PCs over the internet yet: that is what this test is for.
+is already running. Two people have played 0.3.1 over the internet by Steam;
+the changes in this version have only been tried by automatic players in several
+copies of the game on one PC, where all games stayed the same.
 Expect problems, and please tell us about them (part 9).
 
-- Everybody who plays together needs this same version. It doesn't join 0.3.0,
+- Everybody who plays together needs this same version. It doesn't join 0.3.1,
   0.26 or any other version.
 - It takes the place of the version you have. Your settings and saved games stay.
 - Back to the normal version: run the setup of 0.26 again.
+
+NEW IN 0.3.2
+- After restarting a mission the trainer opens again by controller.
+- After restarting a mission the loadout screen comes back with the looks and
+  weapons you had chosen, for every player, and in single player.
+- Somebody who joins a running game gets a fair share of the soldiers: with two
+  players, two each.
+- The host can give soldiers to other players during a mission: pause menu,
+  WHO PLAYS WHOM. The soldier somebody is playing right now stays with them.
+- Cutscenes can be skipped again after the others have left.
+- Fixed a crash when a mission restarted while the loadout screen was open.
 
 NEW IN 0.3.1
 - YOUR ADDRESS on the host's settings page now shows every address of the PC,
@@ -269,6 +280,9 @@ Joining a game that is already running
   take a few minutes.
 - After that the new player gets a soldier nobody is playing at that moment. If
   all are taken, they wait until one is free.
+- The soldiers are shared out by themselves: with two players, two each. To change
+  it, the host presses Esc and opens WHO PLAYS WHOM: left and right give a soldier
+  to another player. The one somebody is playing right now can't be given away.
 - The host can start alone: press START THE GAME twice.
 - The host can invite Steam friends during the mission: Esc, then the row INVITE.
 - If the host starts another mission while somebody is still catching up, that

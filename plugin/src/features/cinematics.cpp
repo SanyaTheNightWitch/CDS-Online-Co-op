@@ -45,7 +45,7 @@ bool InMissionCutscene() {
 int __cdecl MovieSkipFlag(int option) {
     if (reinterpret_cast<OptionFlagFn>(kOptionFlag)(option)) return 1;
     if (features::NetShared()) return (features::PlainTest() || features::FilmSkipped()) && InMissionCutscene() ? 1 : 0;   // online: both must want it
-    return ((settings::Get().skipCutscenes || features::PlainTest()) || features::OverviewSkipPending()) && InMissionCutscene() ? 1 : 0;
+    return ((settings::Get().skipCutscenes || features::PlainTest() || (features::ProbeTest() && testenv("DS_NOFILM"))) || features::OverviewSkipPending() || features::FilmSkipped()) && InMissionCutscene()   /* FilmSkipped: playing on alone */ ? 1 : 0;
 }
 }  // namespace
 

@@ -114,10 +114,17 @@ R BaseCall(int slot, A... args) {
 // --- script object (what the game calls) ----------------------------------------------------------------------------
 void __cdecl ScriptInit() {}
 int g_updates = 0;                // per level: the first call is logged
-bool g_loadingSave = false;       // the level was started by LOAD GAME (API +0x3F4 at init)
+bool g_loadingSave = false;       // the level was started from a saved state: LOAD GAME or a restart (API +0x3F4 at init)
+uint32_t g_levelStarts = 0;
 void __cdecl ScriptUpdate() {
     if (g_updates++ == 0) dslog::Write("Script: %s - first update (frame %u, time %u)", g_name.c_str(), features::ProbeTick(), *reinterpret_cast<uint32_t*>(*reinterpret_cast<uint8_t**>(0x63C954) + 0x10));
     if (g_base) BaseCall<void>(1);
+    // A mission started from a saved state never gets the START message, so the script's start-up timer is not set: the
+    // trainer would stay shut to the pad. It is told that the timer (id 9001 in every script) has run out.
+    if (g_updates == 30 && g_loadingSave && g_lua && !g_failed) {
+        for (int value : {0x16, 9001, 0, 0, 0, 0, 0}) lua_pushinteger(g_lua, value);
+        CallGlobal("on_message", 7, 0);
+    }
     const double t0 = framerec::Now();
     if (g_lua && !g_failed) CallGlobal("_frame", 0, 0);  // prelude: region ENTERED / LEFT events
     if (g_lua && !g_failed) CallGlobal("update", 0, 0);
@@ -1040,6 +1047,7 @@ std::string ReadArchiveDirective(const char* name) {
 }
 
 int __cdecl LevelInit(const char* name) {
+    ++g_levelStarts;
     if (name && _strnicmp(name, "frontend", 8) == 0) features::NetEnd();
     else features::ProbeLevelStart(name ? name : "");
     features::ForgetVoiceBanks();
@@ -1320,6 +1328,7 @@ const char* features::ScriptText(uint32_t hash) {
 const char* features::ScriptBase() { return ScriptLevelActive() ? g_baseDll.c_str() : ""; }
 bool features::ScriptLevelActive() { return g_luaLevel && g_lua && !g_failed; }
 bool features::ScriptLoadingSave() { return g_loadingSave; }
+uint32_t features::LevelStarts() { return g_levelStarts; }
 
 const char* features::QuickStartLevel() { return g_quickLevel[0] ? g_quickLevel : nullptr; }
 

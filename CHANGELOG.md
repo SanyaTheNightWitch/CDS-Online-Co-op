@@ -1,5 +1,18 @@
 # Changes
 
+## 0.3.2 test (26 December 2026)
+Made from 0.3.1 test. Everybody who plays together needs this version; it doesn't connect to 0.3.1 or older ones.
+
+New
+- Whoever joins a running game gets a fair share of the soldiers: with two players, two each
+- The host can give soldiers to other players during a mission: pause menu, **WHO PLAYS WHOM**
+
+Fixed
+- After a restart the trainer opens again by controller
+- After a restart the loadout screen comes back with the looks and weapons chosen before
+- Cutscenes can be skipped after the others have left
+- A crash when a mission restarted while the loadout screen was open
+
 ## 0.3.1 test (26 December 2026)
 Made from 0.3.0 test. Everybody who plays together needs this version; it doesn't connect to 0.3.0 or older ones.
 

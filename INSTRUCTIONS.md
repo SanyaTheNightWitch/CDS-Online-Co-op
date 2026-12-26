@@ -252,6 +252,9 @@ Everybody needs the game in their own Steam account.
   take a few minutes.
 - After that the new player gets a soldier nobody is playing at that moment. If
   all are taken, they wait until one is free.
+- The soldiers are shared out by themselves: with two players, two each. To change
+  it, the host presses Esc and opens WHO PLAYS WHOM: left and right give a soldier
+  to another player. The one somebody is playing right now can't be given away.
 - The host can start alone: press START THE GAME twice.
 - The host can invite Steam friends during the mission: Esc, then the row INVITE.
 - If the host starts another mission while somebody is still catching up, that

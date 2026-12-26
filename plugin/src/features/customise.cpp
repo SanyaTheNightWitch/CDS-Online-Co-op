@@ -980,8 +980,9 @@ void OpenMid() {
     dslog::Write("Customise: opened during %s, %d soldiers", g_level, g_squadCount);
 }
 
-void Close() {
-    if (!g_mid && !g_linkedLevel && !OwnKits() && !BootCamp()) SaveChoices();   // (carried / mission kits aren't choices)
+void Close(bool gone = false) {   // gone: the level was replaced under the open screen, its soldiers are freed memory
+    if (gone) g_squadCount = 0;
+    if (!gone && !g_mid && !g_linkedLevel && !OwnKits() && !BootCamp()) SaveChoices();   // (carried / mission kits aren't choices)
     if (Linked()) {
         for (int i = 0; i < g_squadCount; ++i) {   // for the next mission
             const std::string kit = KeptChoice(g_squad[i], g_netKits[g_squad[i].role]);
@@ -1921,10 +1922,12 @@ void features::CustomiseStep() {
     ++g_ticks;
     char level[32] = {};
     memcpy(level, reinterpret_cast<const char*>(kLevelName), sizeof level - 1);
-    static uint32_t epoch = 0;          // (online: the same mission once more is a new level as well)
-    if (strcmp(level, g_level) != 0 || epoch != features::NetEpoch()) {  // new level
-        epoch = features::NetEpoch();
-        if (g_phase == Phase::Open) Close();
+    static uint32_t epoch = 0, starts = 0;   // (the same mission once more is a new level as well)
+    static bool userLoad = false;
+    if (strcmp(level, g_level) != 0 || epoch != features::NetEpoch() || starts != features::LevelStarts()) {  // new level
+        epoch = features::NetEpoch(), starts = features::LevelStarts();
+        userLoad = features::TakeUserLoad();
+        if (g_phase == Phase::Open) Close(true);
         memcpy(g_level, level, sizeof g_level);
         g_scriptLevel = features::ScriptLevelActive();
         g_phase = _strnicmp(level, "Mission", 7) == 0 || g_scriptLevel ? Phase::Armed : Phase::Idle;
@@ -1990,7 +1993,7 @@ void features::CustomiseStep() {
                 g_armedFrames = 0;
                 break;
             }
-            if (features::ScriptLoadingSave()) {
+            if (features::ScriptLoadingSave() && userLoad) {   // LOAD GAME keeps the save's kits; a restart does not
                 g_phase = Phase::Done;
                 overlay::SetLateDraw(nullptr);
             } else if (++g_armedFrames > 15) {
@@ -2007,9 +2010,15 @@ void features::CustomiseStep() {
         if (!playing) {
             g_phase = g_phase == Phase::Carry ? Phase::CarryWaiting : Phase::Waiting;
         } else if (++g_armedFrames > 10) {
-            dslog::Write("Customise: %s went straight into play (a loaded save) - no loadout screen / carried kits", g_level);
-            g_phase = Phase::Done;
-            overlay::SetLateDraw(nullptr);
+            if (userLoad || features::PlainTest()) {
+                dslog::Write("Customise: %s went straight into play (a loaded save) - no loadout screen / carried kits", g_level);
+                g_phase = Phase::Done;
+                overlay::SetLateDraw(nullptr);
+            } else if (g_phase == Phase::Carry) {   // a restart: as at a first start
+                g_phase = Phase::CarryWaiting;
+            } else {
+                g_phase = Phase::Waiting;
+            }
         }
         break;
     case Phase::Waiting:

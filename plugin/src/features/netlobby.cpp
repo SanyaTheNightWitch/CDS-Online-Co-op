@@ -106,7 +106,7 @@ void Say(const char* text) {
 
 // ---- the lobby's packets ----
 constexpr uint32_t kMagic = 0x4C344431;   // the four-player test's own: the main mod's packets are not even looked at
-constexpr uint32_t kVersion = 301;  // 0.3.1: 10000 * major + 100 * minor + patch; each one only plays with itself; clean and debug versions of one do
+constexpr uint32_t kVersion = 302;  // 0.3.2: 10000 * major + 100 * minor + patch; each one only plays with itself; clean and debug versions of one do
 enum Kind : uint8_t { Hello = 1, Welcome, Refuse, Start, Started, Bye };
 enum Reason : uint8_t { Full = 1, OtherVersion, OtherMods, Removed, Closed };
 #pragma pack(push, 1)
@@ -1260,7 +1260,7 @@ void RunActions() {
     static uint32_t state = 0;
     static char level[256] = "";
     static bool began = false;
-    began |= net::Started() || !testenv("DS_LOBBY");
+    began |= net::Started() || !testenv("DS_LOBBY") || !strcmp(testenv("DS_LOBBY"), "menu");
     static int last = 0, released = 0, key = 0;
     if (released && g_frames >= released) PostMessageA(Global<HWND>(0x606A60), WM_KEYUP, key == 1 ? VK_ESCAPE : key == 0x150 ? VK_DOWN : VK_RETURN, 0xC0000001 | key << 16), released = 0;
     if (!list || !list[0] || !began || last == g_frames || Global<uint8_t>(0x60EC8C)) return;

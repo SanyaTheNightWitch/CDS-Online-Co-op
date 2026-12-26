@@ -56,6 +56,7 @@ struct Input {
     int8_t camX, camY;                 // sideways, forward, in 1/100
     uint8_t look[3];                   // his mouse settings (PackLook): changed in the pause menu they count from the same frame on both PCs
     uint8_t gone;                      // nobody sits here (any more): the host fills in for him, so it is the same frame for all (Seats)
+    uint8_t deal;                      // the host's: 0x80 | soldier's role << 4 | the player who gets him (Deal)
 };
 struct Report { uint8_t number, late; int8_t spare, calm; };   // how early one player's inputs came at one PC in the last kReportFrames:
                                        // frames that waited; fewest frames in hand; the same without the worst 5 frames
@@ -91,6 +92,8 @@ uint32_t g_level = 0;
 bool g_active = false, g_alone = false, g_inGame = false;
 net::Look g_looks[kMaxPlayers], g_ownLook, g_oldLook[kMaxPlayers];
 bool g_haveLooks = false;
+int g_deals[4] = {-1, -1, -1, -1};
+uint32_t g_dealUntil[4] = {};   // the host's choices in the pause menu, by role (DealNow)
 // A line to another PC: the host has one to every guest, a guest only the one to the host.
 struct Link {
     bool on = false;
@@ -1289,6 +1292,7 @@ void features::NetLevelStart(const char* level) {
     for (Link& l : g_links) l.heard = l.menu = l.pauseOpen = false, l.pauseTick = l.checked = 0, l.gapAt = 0, memset(l.needs, 0, sizeof l.needs);
     g_inGame = g_menu = g_over = false;
     g_noticers = 1;
+    for (int r = 0; r < 4; ++r) g_deals[r] = -1, g_dealUntil[r] = 0;
     memset(g_empty, 0, sizeof g_empty);   // (the level gives everybody his own: the first frames with "gone" in them take them away again)
     memset(g_inputs, 0, sizeof g_inputs), memset(g_hashTicks, 0, sizeof g_hashTicks);
     for (uint32_t& have : g_have) have = g_delay + 1;   // the first frames: nobody does anything
@@ -1586,6 +1590,7 @@ void ScreenTest(Input& in) {
         if (sscanf(p, "%u:%d/%d", &at, &keys, &spot) >= 2 && at == g_tick) in.ui = static_cast<uint16_t>(keys), in.spot = static_cast<uint16_t>(spot);
     }
 }
+uint8_t DealNow();
 void Take(int delay) {
     Input now;
     Capture(now);
@@ -1595,6 +1600,7 @@ void Take(int delay) {
     if (SkipPressed() || (Film() && settings::Get().skipCutscenes)) now.cam |= features::kSkipFilm;
     features::ReadScreen(now.ui, now.spot);
     ScreenTest(now);
+    now.deal = DealNow();
     if (features::CustomiseOpen()) now.mouseX = now.mouseY = now.turretX = now.turretY = 0;   // the pointer moves there, not the view
     if (g_folded) {
         now.ui |= g_fold.ui;
@@ -1668,6 +1674,7 @@ int HandOver(int gone, int& mine) {
         const int to = wish < g_players && !g_empty[wish] ? wish : heir;
         auto* leader = *reinterpret_cast<uint8_t**>(kBlocks + to * kBlockSize + 0x310);
         owner(s) = to, ++given, mine += to == g_me;
+        if (role >= 0 && role < 4) dslog::Write("Net: frame %u: soldier %d goes from the free seat %d to player %d", g_tick, role + 1, gone + 1, to + 1);
         if (leader && s != leader && lives(leader) && lives(s) && !*reinterpret_cast<uint32_t*>(s + 0x267C)) reinterpret_cast<int(__thiscall*)(uint8_t*, uint8_t*, int)>(0x425260)(leader, s, 0);
     });
     return given;
@@ -1679,6 +1686,78 @@ void LeaveSeat(int gone) {
     if (!g_alone && !g_toldGone[gone])
         net::notice = mine ? "A PLAYER LEFT - THEIR SOLDIERS ARE YOURS NOW" : "A PLAYER LEFT - THE OTHERS PLAY ON", net::noticeAt = GetTickCount64();
     g_toldGone[gone] = true;
+}
+// One of the squad goes to another player, in the same frame on every PC; he follows his new player's man. The one a player is playing himself
+// stays with him. g_owner is kept up to date, so a restart gives everybody the same men again.
+uint8_t* ManOf(int role) {
+    uint8_t* man = nullptr;
+    features::EachOfSquad([&](uint8_t* s) { if (RoleOf(s) == role) man = s; });
+    return man && *reinterpret_cast<const float*>(man + 0x54) > 0.0f ? man : nullptr;
+}
+int& OwnerOfMan(uint8_t* s) { return *reinterpret_cast<int*>(s + 0x2B00); }
+bool Played(const uint8_t* s) {
+    for (int i = 0; i < g_players; ++i)
+        if (*reinterpret_cast<uint8_t* const*>(kBlocks + i * kBlockSize + 0x310) == s) return true;
+    return false;
+}
+bool GiveMan(uint8_t* s, int to) {
+    const int role = RoleOf(s), before = OwnerOfMan(s);
+    if (role < 0 || role > 3 || to < 0 || to >= g_players || g_empty[to] || before == to || Played(s)) return false;
+    OwnerOfMan(s) = to, g_owner[role] = static_cast<uint8_t>(to);
+    auto* leader = *reinterpret_cast<uint8_t**>(kBlocks + to * kBlockSize + 0x310);
+    if (leader && *reinterpret_cast<const float*>(leader + 0x54) > 0.0f && !*reinterpret_cast<uint32_t*>(s + 0x267C)) reinterpret_cast<int(__thiscall*)(uint8_t*, uint8_t*, int)>(0x425260)(leader, s, 0);
+    dslog::Write("Net: frame %u: soldier %d goes from player %d to player %d", g_tick, role + 1, before + 1, to + 1);
+    return true;
+}
+// Whoever has just sat down gets as many men as the others have: always from the one with the most, while that one has at least two more.
+void Share(int who) {
+    for (int round = 0; round < 3; ++round) {
+        int men[kMaxPlayers] = {}, best = 0;
+        uint8_t* man = nullptr;
+        for (int r = 0; r < 4; ++r)
+            if (auto* s = ManOf(r); s && OwnerOfMan(s) >= 0 && OwnerOfMan(s) < kMaxPlayers) ++men[OwnerOfMan(s)];
+        for (int r = 0; r < 4; ++r) {
+            auto* s = ManOf(r);
+            if (!s || Played(s) || OwnerOfMan(s) < 0 || OwnerOfMan(s) >= kMaxPlayers || men[OwnerOfMan(s)] < men[who] + 2) continue;
+            const int worth = 1 + men[OwnerOfMan(s)] * 2 + (g_home[r] == who ? 1 : 0);
+            if (worth > best) best = worth, man = s;
+        }
+        if (!man || !GiveMan(man, who)) return;
+    }
+}
+// The host's choice in the pause menu: sent with his keys until it has been done (or can't be: two seconds).
+uint8_t DealNow() {
+    if (g_me != 0 || g_alone) return 0;
+    for (int r = 0; r < 4; ++r) {
+        if (g_deals[r] < 0) continue;
+        auto* s = ManOf(r);
+        if (!g_dealUntil[r]) g_dealUntil[r] = g_tick + 120;
+        if (!s || OwnerOfMan(s) == g_deals[r] || g_tick > g_dealUntil[r]) { g_deals[r] = -1, g_dealUntil[r] = 0; continue; }
+        return static_cast<uint8_t>(0x80 | r << 4 | g_deals[r]);
+    }
+    return 0;
+}
+void Deal(uint8_t deal) {
+    if (!(deal & 0x80) || g_alone) return;
+    auto* s = ManOf(deal >> 4 & 3);
+    const int to = deal & 0xF;
+    if (s && GiveMan(s, to) && to == g_me) net::notice = "YOU HAVE ANOTHER SOLDIER NOW", net::noticeAt = GetTickCount64();
+}
+bool features::MayDeal() {
+    if (!g_running || g_alone || g_me != 0) return false;
+    return g_players - std::count(g_empty, g_empty + g_players, true) >= 2;
+}
+std::string features::DealRow(int role, int step) {
+    static constexpr const char* kNames[4] = {"BRADLEY", "FOLEY", "CONNORS", "JONES"};
+    auto* s = ManOf(role);
+    if (!s || !MayDeal()) return std::string(kNames[role]) + ":   -";
+    int now = g_deals[role] >= 0 ? g_deals[role] : OwnerOfMan(s);
+    if (Played(s) || now < 0 || now >= g_players) return std::string(kNames[role]) + ":   " + net::NameOf(OwnerOfMan(s));
+    if (step) {
+        do now = (now + step + g_players) % g_players; while (g_empty[now]);
+        g_deals[role] = now == OwnerOfMan(s) ? -1 : now, g_dealUntil[role] = 0;
+    }
+    return std::string(kNames[role]) + ":   < " + net::NameOf(now) + " >";
 }
 // Somebody new sits down, in the frame his own inputs begin. He takes over one of the squad as a player does who changes to another man
 // (0x44F030): the one this seat had, else one of whoever has the most, never a man somebody is playing, in a vehicle or dead. If there is none he
@@ -1705,7 +1784,9 @@ bool TakeMan(int who) {
     reinterpret_cast<int(__thiscall*)(void*, int)>(0x44F030)(block, number);
     const bool ok = *reinterpret_cast<uint8_t* const*>(block + 0x310) == man;
     if (!ok) owner(man) = before;
+    else if (const int role = RoleOf(man); role >= 0 && role < 4) g_owner[role] = static_cast<uint8_t>(who);
     dslog::Write("Net: frame %u: player %d %s soldier %d, player %d's until now", g_tick, who + 1, ok ? "takes over" : "can't take over", number, before + 1);
+    if (ok) Share(who);
     return ok;
 }
 bool g_wantsMan[kMaxPlayers] = {};
@@ -1809,7 +1890,7 @@ int Votes() {
     return n;
 }
 int Seated() { return g_players - static_cast<int>(std::count(g_empty, g_empty + g_players, true)); }
-bool features::FilmSkipped() { return g_alone ? g_me >= 0 && g_votes[g_me] : g_players && Votes() == Seated(); }
+bool features::FilmSkipped() { return !g_running ? false : g_alone ? g_me >= 0 && g_votes[g_me] : g_players && Votes() == Seated(); }
 const char* features::FilmVote() {
     if (!g_running || g_menu || !Film() || g_me < 0 || features::FilmSkipped()) return nullptr;
     static char text[96];
@@ -1931,6 +2012,7 @@ void features::NetFrame(uint32_t hash, bool hashed) {
     if (net::TapeRuns() && !g_alone) Record();
     Fault();
     Seats();
+    Deal(Current(0).deal);
     if (g_haveLooks) TakeLooks();
     if (!g_alone && Live()) PauseTogether();
     else if (!g_alone && g_tick >= g_pauseAfter && *reinterpret_cast<uint32_t*>(0x617C18) == 0xE)

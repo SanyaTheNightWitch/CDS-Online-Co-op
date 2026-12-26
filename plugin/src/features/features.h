@@ -115,7 +115,9 @@ void SetScriptBriefing(const std::string& text);
 void SetScriptKit(int id, const std::string& uniform, const std::string (&slots)[4], bool lock);
 void ApplyScriptKitNow(int id);
 bool ScriptLevelActive();    // scripthost.cpp: a .lua level is running
-bool ScriptLoadingSave();    // ... and it was started by LOAD GAME
+bool ScriptLoadingSave();    // ... and it was started from a saved state (LOAD GAME, or a restart of the mission)
+bool TakeUserLoad();         // loadout.cpp: LOAD GAME from a file since the last call
+uint32_t LevelStarts();      // scripthost.cpp: counts every level start, a restart too
 // movie.cpp: scripted 2D films for Lua missions (game.image / draw / music / film ...)
 void RegisterFilmFunctions(::lua_State* L);   // into the `game` table on top of the stack
 bool ScriptFilmPlaying();   // world frozen, HUD hidden, the loadout screen waits
@@ -293,6 +295,8 @@ struct Online {        // for the F11 display (netlobby.cpp)
     std::string names[4];              // never for the log
 };
 Online OnlineNow();
+bool MayDeal();                              // the host with somebody else there: he may give the soldiers out (pause menu)
+std::string DealRow(int role, int step);     // its row for one of the squad; step: to the next player
 std::string InviteRow(int step, bool send);   // the host in a running game others may join: the pause menu's row for a Steam friend; "" = none
 int NetMe();   // online: this PC's player, from 0
 void ScaleStick(int joystick, bool left, long x, long y, long& outX, long& outY);   // +-32767 -> +-128, the dead zone (controller.cpp)

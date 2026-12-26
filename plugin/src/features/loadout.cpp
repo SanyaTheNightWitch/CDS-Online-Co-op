@@ -832,6 +832,8 @@ void CaptureSquadKits(std::vector<SavedWeapon>& out) {
     }
 }
 
+bool g_userLoad = false;   // LOAD GAME since the last level start (a restart never comes through LoadGameHook)
+
 std::string SidecarPath(const char* save) { return std::string(save) + ".dsfix"; }
 
 int __fastcall SaveGameHook(void* self, void*, const char* path, int flag) {
@@ -855,6 +857,7 @@ int __fastcall SaveGameHook(void* self, void*, const char* path, int flag) {
 }
 
 int __fastcall LoadGameHook(void* self, void*, const char* path) {
+    g_userLoad = true;
     if (path) {
         g_saveKits.clear();
         if (FILE* f = fopen(SidecarPath(path).c_str(), "r")) {
@@ -919,6 +922,12 @@ void __fastcall RestoreSaveHook(void* self) {
     }
 }
 }  // namespace
+
+bool features::TakeUserLoad() {
+    const bool was = g_userLoad;
+    g_userLoad = false;
+    return was;
+}
 
 void ApplySaveKits() {
     static bool hooked = false;
