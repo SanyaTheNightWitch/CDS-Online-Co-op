@@ -1,5 +1,7 @@
 # CDS Online Co-op
 
+**💬 [Entre en nuestro Discord](https://discord.gg/nyTPv7aUPQ)** para preguntas y para avisar de errores, si prefiere no escribir en GitHub (en inglés).
+
 **Juegue la campaña de *Conflict: Desert Storm* (2002) en línea con un amigo, cada uno en su PC o Steam Deck.**
 
 Esta página es la versión corta en español. La tradujo una IA y todavía no la ha revisado ningún hablante nativo: las correcciones son bienvenidas. La versión completa está en inglés: [README.md](README.md) e [INSTRUCTIONS.md](INSTRUCTIONS.md).
