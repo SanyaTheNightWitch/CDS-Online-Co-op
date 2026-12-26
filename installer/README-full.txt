@@ -15,18 +15,18 @@ IN SHORT
 - Fly around with a free camera and place soldiers and vehicles.
 - Runs in widescreen on current Windows and on the Steam Deck.
 
-You need your own copy of Conflict: Desert Storm, the Steam version.
+You need your own copy of Conflict: Desert Storm, the Steam or GOG version.
 Tested only on Windows 11 and on a Steam Deck (SteamOS), and only on a couple of
 missions: the full game has not been played through yet. Other Linux
 systems aren't tested yet, but you're very welcome to try! Sorry, we don't have
 the time to support them right now, but the source is open, so feel free to adapt
 it for your system.
-The GOG version: we haven't tested it ourselves. One player used the mod with it
-earlier and it was fine, but we haven't tried co-op with it yet. The setup is
-made for the Steam version: if your copy differs, it tells you and changes
-nothing. The old version on CD doesn't work with the mod.
-Steam invites may not work without the game on Steam; joining by
-address (part 7) doesn't need Steam.
+The GOG version works for a player who used the mod with it. We don't have it
+ourselves and haven't tried co-op on it yet. Steam invites may not work
+without the game on Steam; joining by address (part 7) doesn't need Steam.
+Other versions of the game, such as a separate German one (sold on CD in 2002),
+are not tested. If the setup doesn't recognise your copy, it tells you, changes
+nothing and saves a log you can send us (part 9).
 There are no game files in this download; it works with your own copy.
 
 CONTENTS
@@ -45,8 +45,9 @@ CONTENTS
    Only continue if you trust who gave it to you: More info > Run anyway.
    Some antivirus programs flag the installer. We believe these are false
    positives: part 9, "Antivirus warnings", says why and how to check.
-3. It finds the game by itself. Press Install.
-4. Start the game from Steam as usual.
+3. It finds the Steam version by itself. For GOG, press Browse and choose the
+   game's folder. Press Install.
+4. Start the game as usual.
 Updating from an older version: the same steps. Your settings are kept.
 
 On a Steam Deck (SteamOS)

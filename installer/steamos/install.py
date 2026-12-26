@@ -152,10 +152,12 @@ def install(d, here):
     exe = os.path.join(d, EXE)
     fresh = plain_exe(read(exe))
     if not fresh:
-        raise Problem('This is not the Steam version of DesertStorm.exe that the mod was made for, so nothing was changed.\n\n'
-                      'In Steam: right-click the game, Properties, Installed Files, Verify integrity. Then start this again.\n\n'
-                      'The old version on CD does not work. The Steam version is sold in English, but it also holds German, French, Spanish,\n'
-                      'Italian and Polish: with the mod you can choose one in the launcher\'s settings.')
+        raise Problem('The setup does not know this version of DesertStorm.exe, so nothing was changed.\n\n'
+                      'The mod is for the Steam or GOG version and is not tested on others.\n'
+                      'On Steam: right-click the game, Properties, Installed Files, Verify integrity. Then start this again.\n'
+                      'On GOG: please send us the log named below, so that we can add your version.\n\n'
+                      'You do not need a separate German version to play in German: with the mod you can choose German, French, Spanish,\n'
+                      'Italian or Polish in the launcher\'s settings.')
     files, before = payload(here), installed(d)
     for f in files:                                 # whatever else is there under our names is put aside first
         p = os.path.join(d, f)

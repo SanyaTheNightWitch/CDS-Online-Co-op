@@ -1,4 +1,4 @@
-// Installer for the Conflict: Desert Storm mod (Steam version). One exe; the mod's files are inside it (payload.zip).
+// Installer for the Conflict: Desert Storm mod (Steam or GOG version). One exe; the mod's files are inside it (payload.zip).
 // It holds no game files: DesertStorm.exe is changed in place (4 bytes) and changed back by Remove.
 // Command line, for tests: /install or /remove, /dir "<game>", /reg <key under HKCU to use instead of the real ones>
 using System;
@@ -89,10 +89,10 @@ static class Mod
             var exe = File.ReadAllBytes(Path.Combine(dir, ExeName));
             var h = Hash(exe);
             if (h != FreshExe && h != ReadyExe)
-                throw new Problem("This is not the Steam version of DesertStorm.exe that the mod was made for, so nothing was changed.\r\n\r\n" +
-                    (OnDisc(exe) ? "This looks like the old version on CD. Its copy protection doesn't run on current Windows, and the mod can't work with it. You need the Steam version. "
-                                 : "If you have the Steam version, right-click the game in Steam, choose Properties > Installed Files > Verify integrity, then run this again. ") +
-                    "It is sold in English, but it also holds German, French, Spanish, Italian and Polish: with the mod you can choose one in the launcher's settings.");
+                throw new Problem("The setup doesn't know this version of DesertStorm.exe, so nothing was changed.\r\n\r\n" +
+                    (OnDisc(exe) ? "This looks like the old version on CD. Its copy protection doesn't run on current Windows, and the mod isn't made for it or tested on it. You need the Steam or GOG version."
+                                 : "The mod is for the Steam or GOG version and isn't tested on others. On Steam, right-click the game, choose Properties > Installed Files > Verify integrity, then run this again. On GOG, please send us the log named below, so that we can add your version.") +
+                    "\r\n\r\nYou don't need a separate German version to play in German: with the mod you can choose German, French, Spanish, Italian or Polish in the launcher's settings.");
         }
         var probe = Path.Combine(dir, "write-test.tmp");
         try { File.WriteAllText(probe, ""); File.Delete(probe); }
@@ -180,7 +180,7 @@ static class Mod
         SetExe(dir, true);
         Put(ListFile(dir), Lines(files.Keys));
         AddCompat(dir);
-        return update ? "Updated. Your settings were kept." : "Installed. Start the game from Steam as usual.";
+        return update ? "Updated. Your settings were kept." : "Installed. Start the game as usual.";
     }
 
     static byte[] Lines(IEnumerable<string> l) { return Encoding.UTF8.GetBytes(string.Join("\r\n", l) + "\r\n"); }
@@ -332,7 +332,7 @@ class Window : Form
     {
         Text = "CDS Online Co-op, Multi-language test - Setup"; ClientSize = new Size(524, 226); Font = new Font("Segoe UI", 9f);
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
-        Controls.Add(new Label { Left = 16, Top = 14, Width = 492, Height = 52, Text = "Adds online co-op for two, playable tanks, a vehicle spawner and modern graphics to the Steam version of Conflict: Desert Storm. Unfinished beta, unofficial. You can remove it again here at any time." });
+        Controls.Add(new Label { Left = 16, Top = 14, Width = 492, Height = 52, Text = "Adds online co-op for two, playable tanks, a vehicle spawner and modern graphics to Conflict: Desert Storm (Steam or GOG version). Unfinished beta, unofficial. You can remove it again here at any time." });
         Controls.Add(new Label { Left = 16, Top = 72, Width = 300, Height = 18, Text = "Game folder:" });
         Controls.AddRange(new Control[] { path, browse, install, remove, status });
         path.TextChanged += (s, e) => Refresh2();

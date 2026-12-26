@@ -24,8 +24,9 @@ The same text is in the download as `README.txt`. What the mod is and what it wa
    Only continue if you trust who gave it to you: More info &gt; Run anyway.
    Some antivirus programs flag the installer. We believe these are false
    positives: part 9, "Antivirus warnings", says why and how to check.
-3. It finds the game by itself. Press Install.
-4. Start the game from Steam as usual.
+3. It finds the Steam version by itself. For GOG, press Browse and choose the
+   game's folder. Press Install.
+4. Start the game as usual.
 
 Updating from an older version: the same steps. Your settings are kept.
 
