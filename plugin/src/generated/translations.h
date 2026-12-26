@@ -626,6 +626,9 @@ inline constexpr const char* kTexts[][7] = {
     {"Environment Maps", "Reflets de l'environnement", "Umgebungsreflexionen", "Reflejos del entorno", "Riflessi ambientali", "Odbicia otoczenia", "Odbicia otoczenia"},
     {"Texture Resolution:", "R\351solution des textures :", "Texturaufl\366sung:", "Resoluci\363n de texturas:", "Risoluzione texture:", "Rozdzielczosc tekstur:", "Rozdzielczo\305\233\304\207 tekstur:"},
     {"Set to defaults", "Par d\351faut", "Standardwerte", "Predeterminados", "Predefiniti", "Domyslne", "Domy\305\233lne"},
+    {"SPECIAL %d", "SPECIAL %1", "SPEZIAL %1", "ESPECIAL %1", "SPECIALE %1", "SPECJALNE %1", "SPECJALNE %1"},
+    {"AMOUNT", "QUANTITE", "ANZAHL", "CANTIDAD", "QUANTIT\300", "ILOSC", "ILO\305\232\304\206"},
+    {"ITEM", "OBJET", "GEGENSTAND", "OBJETO", "OGGETTO", "PRZEDMIOT", "PRZEDMIOT"},
 };
 // texts of the game that its own Polish data left in English: as the game shows it, and with the Polish letters (UTF-8)
 inline constexpr const char* kPolishGame[][3] = {

@@ -144,7 +144,7 @@ void ApplyOverview();
 void OnFrameOverview();
 void OnFrameCustomise();
 void CustomiseStep();              // online, from the game's frame
-constexpr int kKitText = 160;      // online: a soldier's uniform and kit as text ("uniform;face;main;sidearm;launcher;grenades")
+constexpr int kKitText = 200;      // online: a soldier's uniform and kit as text ("uniform;face;main;sidearm;launcher;grenades;special;special;amounts")
 void OwnKits(char (&kits)[4][kKitText]);
 struct LevelCarry { char kits[4][kKitText], carried[4][kKitText], from[32]; int32_t team, newGame; float hour; int32_t ruled, ticks; };   // what our own code carries into a level
 void LevelCarryNow(LevelCarry& c);
@@ -164,6 +164,8 @@ int KitSlotOf(const char* weapon);                        // -1 = not a kit weap
 std::vector<std::string> KitChoices(int slot);            // weapons this level can hand out for a slot
 // weapon "" = remove only; mags > 0 = magazines to hand out (else the slot's / the .weapon file's count)
 bool KitSwap(void* soldier, void* oldItem, const std::string& weapon, int slot, int mags = 0);
+int KitAmount(void* item);                                // magazines / rockets / grenades / charges an item holds
+void SetKitAmount(void* item, int amount);
 int KitRounds(void* item);                                // rounds an item holds (reserve + magazine)
 // Uniform variants from .skin files with "uniform name = ..." (mods.cpp): rows of the skin tables (uniform 0 SAS /
 // 1 US Delta, role = squad slot) that the customise screen offers on its UNIFORM row, not as other soldiers.

@@ -14,9 +14,11 @@ import sys
 
 MOD = "OpenLoadout"
 KINDS = {"PISTOL", "ANTI TANK", "GRENADE", "SMOKE GRENADE", "ASSAULT RIFLE", "MACHINE GUN", "SHOTGUN", "SNIPER RIFLE",
-         "SUB-MACHINE GUN", "GRENADE LAUNCH/RIFLE"}
-MOUNTED = {"US_WPN_M2HB", "IR_WPN_TRIPOD_NSV", "IR_WPN_NSV"}      # hand weapon names, but fixed or vehicle guns
-ANIM_WORDS = ("LAW", "SMG", "SHOTGUN", "PISTOL")
+         "SUB-MACHINE GUN", "GRENADE LAUNCH/RIFLE",
+         "C4 CHARGE"}                                             # C4 and the mines: the special slots
+MOUNTED = {"US_WPN_M2HB", "IR_WPN_TRIPOD_NSV", "IR_WPN_NSV",      # hand weapon names, but fixed or vehicle guns
+           "US_WPN_MP_C4", "US_WPN_MineAntiTank_Small"}           # second copies of the C4 and the anti-tank mine
+ANIM_WORDS = ("LAW", "SMG", "SHOTGUN", "PISTOL", "C4", "DETONAT", "MINE")
 
 
 def weapons(data):
@@ -39,6 +41,9 @@ def main():
     folders = levels + sorted(l for l in os.listdir(a.data) if l.startswith("mp_"))
     shared = {f.upper() for f in os.listdir(os.path.join(a.data, "chardata"))}
     rows = weapons(a.data)
+    for r in [r for r in rows if not any(os.path.exists(os.path.join(a.data, l, r[1].upper() + ".EVO")) for l in os.listdir(a.data))]:
+        print("  left out: %s - no mission has its model" % r[0])
+        rows.remove(r)
 
     def everywhere(name):
         return name in shared or all(name in files[l] for l in levels)
@@ -49,12 +54,11 @@ def main():
     want, real = set(), {}                                # real: name of an extracted file without one -> the name the model uses
     for r in rows:
         model = r[1].upper() + ".EVO"
-        if not source(model):
-            raise SystemExit("no model for " + r[0])
         for name in {c.upper() for c in r[1:] if len(c) > 2 and c[0].isalpha()}:
             for n in (name + ".EVO", name + ".PRB"):
                 if source(n):
                     want.add(n)
+    want |= {n for n in ("DETONATOR01_C4.EVO",) if source(n)}  # in the hand once C4 lies: no Weaps.txt row of its own
     for n in [n for n in want if n.endswith(".EVO")]:
         path = source(n)
         finder = evo.AssetFinder(path)

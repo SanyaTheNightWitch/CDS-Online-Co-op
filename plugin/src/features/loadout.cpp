@@ -39,7 +39,7 @@ using FreeFn = void(__cdecl*)(void*);
 
 const char* const kSquad[] = {"Bradley", "Foley", "Jones", "Ramirez"};
 
-enum class Kind { Main, Pistol, Launcher, Grenade, Other };
+enum class Kind { Main, Pistol, Launcher, Grenade, Special, Other };
 
 // The squad's weapons with their models (catalog.dat Weaps.txt column 2). A weapon's model has to be in the level's
 // own archive (<level>.dat) - one that isn't (the SPAS-12 in Mission 1) crashes the level load (0x4D081A).
@@ -75,6 +75,7 @@ Kind KindOfCategory(const std::string& c) {
     if (c == "PISTOL") return Kind::Pistol;
     if (c == "ANTI TANK") return Kind::Launcher;
     if (c == "GRENADE" || c == "SMOKE GRENADE") return Kind::Grenade;
+    if (c == "C4 CHARGE") return Kind::Special;   // C4 and the mines
     if (c == "ASSAULT RIFLE" || c == "MACHINE GUN" || c == "SHOTGUN" || c == "SNIPER RIFLE" || c == "SUB-MACHINE GUN" ||
         c == "GRENADE LAUNCH/RIFLE")
         return Kind::Main;
@@ -446,6 +447,7 @@ constexpr size_t kRecordSize = 0x221E4;
 using NewHloFn = void*(__cdecl*)(uint8_t*);
 NewHloFn g_newHloOriginal = nullptr;
 std::vector<uint8_t> g_weaponRecord;
+bool g_kitSwapping = false;  // the customise screen hands out a weapon: a choice, not a find
 bool g_recordIsGun = false;  // the captured record is a real gun's (not the Fist's)
 std::vector<uint8_t> g_medikitRecord;  // a MediKit's (equipment), for followers.cpp
 
@@ -527,6 +529,40 @@ void* SpawnWeapon(const char* stat) {
     return obj;
 }
 
+// C4 is set off with a separate item, "C4Detonator", which the game only makes in missions that have C4 of their own.
+uint8_t* FindDetonator(uint8_t* soldier) {
+    auto* inv = *reinterpret_cast<uint8_t**>(soldier + 0x26B8);
+    for (int k = 0; inv && k < 25; ++k) {
+        auto* it = *reinterpret_cast<uint8_t**>(inv + 4 * k);
+        if (!it) continue;
+        __try {
+            const auto* def = *reinterpret_cast<const uint8_t* const*>(it + 0x24);
+            const char* id = def ? *reinterpret_cast<const char* const*>(def + 4) : nullptr;
+            if (id && _stricmp(id, "C4Detonator") == 0) return it;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+    return nullptr;
+}
+
+void GiveDetonator(uint8_t* soldier) {
+    if (FindDetonator(soldier)) return;
+    static std::vector<uint8_t> rec;
+    rec.assign(kRecordSize, 0);
+    *reinterpret_cast<int*>(rec.data()) = -1;          // no scene object
+    strcpy_s(reinterpret_cast<char*>(rec.data() + 0xAB), 0x20, "C4Detonator");
+    *reinterpret_cast<int*>(rec.data() + 0xD0) = 9;    // its stat type
+    strcpy_s(reinterpret_cast<char*>(rec.data() + 0x1C), 0x44, "Detonator01_C4");   // the model (blank = none, an error)
+    void* obj = reinterpret_cast<NewHloFn>(kNewHlo)(rec.data());
+    dslog::Write("Loadout: C4 detonator %s", obj ? "made" : "can't be made");
+    if (!obj) return;
+    reinterpret_cast<void(__cdecl*)(void*)>(0x495EC0)(obj);
+    reinterpret_cast<void(__thiscall*)(void*, void*, int)>(0x54A3E0)(*reinterpret_cast<void**>(0x63C930), nullptr, 0);
+    g_kitSwapping = true;
+    reinterpret_cast<void(__thiscall*)(void*, void*, int, int)>(0x4314D0)(soldier, obj, 0, 0);
+    g_kitSwapping = false;
+}
+
 void GiveWeapon(uint8_t* soldier, uint8_t* item, int mags, bool hold = true) {
     using AddItem = void(__thiscall*)(void*, void*, int, int);
     using SetRounds = void(__thiscall*)(void*, int);
@@ -540,6 +576,8 @@ void GiveWeapon(uint8_t* soldier, uint8_t* item, int mags, bool hold = true) {
     (*reinterpret_cast<Vcall*>(*reinterpret_cast<uint8_t**>(item) + 0x38))(item, mags);
     reinterpret_cast<Fill>(0x4A1350)(item);
     reinterpret_cast<AddItem>(0x4314D0)(soldier, item, 0, 0);
+    if (auto* def = *reinterpret_cast<uint8_t**>(item + 0x24); def && _stricmp(*reinterpret_cast<const char**>(def + 4), "US_WPN_C4") == 0)
+        GiveDetonator(soldier);
     if (hold) reinterpret_cast<Hold>(0x42EC10)(soldier, item, 1);
 }
 }  // namespace
@@ -551,6 +589,7 @@ int features::KitSlotOf(const char* weapon) {
     case Kind::Pistol: return 1;
     case Kind::Launcher: return 2;
     case Kind::Grenade: return 3;
+    case Kind::Special: return 4;
     default: return -1;
     }
 }
@@ -567,7 +606,6 @@ using AddItemFn = int(__thiscall*)(void*, void*, int, int);
 AddItemFn g_addItem = nullptr;
 std::vector<std::string> g_unlocked[2];   // [0] single player, [1] co-op
 bool g_unlocksLoaded[2] = {};
-bool g_kitSwapping = false;  // the customise screen hands out a weapon: a choice, not a find
 
 int Mode() { return *reinterpret_cast<int*>(0x606410) ? 1 : 0; }  // local multiplayer flag = co-op
 const char* ModeValue(int mode) { return mode ? "UnlockedWeaponsCoop" : "UnlockedWeaponsSP"; }
@@ -707,8 +745,40 @@ int features::KitRounds(void* item) {
     return it ? *reinterpret_cast<int*>(it + 0x54) + *reinterpret_cast<int*>(it + 0x80) : 0;
 }
 
+// How many an item holds, in magazines (rockets, grenades and charges hold one each).
+// A magazine's size: what the game's own "give one magazine" adds to an empty reserve. A gun fresh from the level
+// load has all its rounds there and none in the magazine yet, so the two counts on the item don't tell it.
+static int MagazineSize(uint8_t* it) {
+    int& reserve = *reinterpret_cast<int*>(it + 0x54);
+    const int was = reserve;
+    reserve = 0;
+    (*reinterpret_cast<void(__thiscall***)(void*, int)>(it))[0x38 / 4](it, 1);
+    const int size = reserve;
+    reserve = was;
+    return size;
+}
+
+int features::KitAmount(void* item) {
+    auto* it = static_cast<uint8_t*>(item);
+    if (!it) return 0;
+    const int full = MagazineSize(it);
+    return full > 0 ? (KitRounds(it) + full - 1) / full : 0;
+}
+
+void features::SetKitAmount(void* item, int amount) {
+    auto* it = static_cast<uint8_t*>(item);
+    if (!it) return;
+    const int full = MagazineSize(it);
+    if (full <= 0) return;
+    int& mag = *reinterpret_cast<int*>(it + 0x80);
+    int& missing = *reinterpret_cast<int*>(it + 0x78);
+    const bool loaded = mag + missing > 0 && amount > 0;   // else the game loads it from the reserve itself
+    mag = loaded ? full : 0, missing = 0;
+    *reinterpret_cast<int*>(it + 0x54) = std::max(0, amount - (loaded ? 1 : 0)) * full;
+}
+
 bool features::KitSwap(void* soldier, void* oldItem, const std::string& weapon, int slot, int mags) {
-    static const int kMags[4] = {5, 3, 1, 2};
+    static const int kMags[5] = {5, 3, 1, 2, 2};
     auto* s = static_cast<uint8_t*>(soldier);
     uint8_t* item = nullptr;
     if (!weapon.empty()) {
@@ -723,7 +793,13 @@ bool features::KitSwap(void* soldier, void* oldItem, const std::string& weapon, 
     const bool heldOld = oldItem && *reinterpret_cast<void**>(s + 0x26B0) == oldItem;
     g_kitSwapping = true;   // (a weapon chosen from a mod's list stays a mod weapon: not unlocked for good)
     const int modMags = features::ModWeaponMagazines(weapon);  // a .weapon file's "magazines"
-    if (item) GiveWeapon(s, item, mags > 0 ? mags : modMags > 0 ? modMags : kMags[slot & 3], slot == 0 || heldOld);
+    int count = mags > 0 ? mags : modMags > 0 ? modMags : kMags[std::clamp(slot, 0, 4)];
+    // C4 and mines: one item per charge, as the game keeps them (planting takes an item, not a round).
+    const int items = slot == 4 ? count : 1;
+    if (slot == 4) count = 1;
+    if (item) GiveWeapon(s, item, count, slot == 0 || heldOld);
+    for (int k = 1; item && k < items; ++k)
+        if (auto* more = static_cast<uint8_t*>(SpawnWeapon(weapon.c_str()))) GiveWeapon(s, more, 1, false);
     g_kitSwapping = false;
     if (oldItem) {
         using Take = void(__thiscall*)(void*, void*, int, int);
@@ -736,6 +812,18 @@ bool features::KitSwap(void* soldier, void* oldItem, const std::string& weapon, 
         if (throwable) *cls = 0;
         reinterpret_cast<Take>(0x4318A0)(s, oldItem, 0, 0);
         if (throwable) *cls = saved;
+        // The last C4 gone: the detonator made for it goes too (a mission's own, numbered one stays).
+        if (def && _stricmp(*reinterpret_cast<const char**>(def + 4), "US_WPN_C4") == 0) {
+            auto* inv = *reinterpret_cast<uint8_t**>(s + 0x26B8);
+            bool more = false;
+            for (int k = 0; inv && k < 25; ++k) {
+                auto* it = *reinterpret_cast<uint8_t**>(inv + 4 * k);
+                auto* d = it && *reinterpret_cast<int*>(it + 4) == 6 ? *reinterpret_cast<uint8_t**>(it + 0x24) : nullptr;
+                more = more || (d && _stricmp(*reinterpret_cast<const char**>(d + 4), "US_WPN_C4") == 0);
+            }
+            if (auto* det = more ? nullptr : FindDetonator(s); det && *reinterpret_cast<int*>(det + 8) == -1)
+                reinterpret_cast<Take>(0x4318A0)(s, det, 0, 0);
+        }
     }
     return true;
 }
@@ -904,6 +992,7 @@ void GiveSaved(uint8_t* soldier, const SavedWeapon& w) {
     g_kitSwapping = true;  // handed back, not found
     reinterpret_cast<AddItem>(0x4314D0)(soldier, item, 0, 0);
     g_kitSwapping = false;
+    if (_stricmp(w.id.c_str(), "US_WPN_C4") == 0) GiveDetonator(soldier);   // (not in the game's save: made anew)
     if (w.held) reinterpret_cast<Hold>(0x42EC10)(soldier, item, 1);
     dslog::Write("Loadout: saved weapon %s back to role %d (%d + %d rounds%s)", w.id.c_str(), w.role, w.magazine,
                  w.reserve, w.held ? ", held" : "");

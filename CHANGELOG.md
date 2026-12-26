@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.3 test (26 December 2026)
+Made from 0.3.2 test. Everybody who plays together needs this version; it doesn't connect to 0.3.2 or older ones.
+
+New
+- Loadout screen: two special slots, C4 (with its detonator) or anti-tank mines, in any mission
+- Loadout screen: choose how many magazines, grenades, rockets and charges each soldier carries (Square / X or Space)
+
 ## 0.3.2 test (26 December 2026)
 Made from 0.3.1 test. Everybody who plays together needs this version; it doesn't connect to 0.3.1 or older ones.
 

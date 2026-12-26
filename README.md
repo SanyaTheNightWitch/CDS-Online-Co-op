@@ -1,11 +1,11 @@
-# CDS Online Co-op: four-player test, version 0.3.2
+# CDS Online Co-op: four-player test, version 0.3.3
 
 **Play the campaign of *Conflict: Desert Storm* (2002) online with up to three friends. Friends can also join while you are already playing.**
 
 ![The host's lobby with four players. Each row shows a name, a soldier, Steam or IP, the ping, and who is ready](docs/lobby.jpg)
 *The host's screen with four players. The names are made up.*
 
-> **This is a test version.** Two people have played 0.3.1 over the internet. What is new in 0.3.2 has only been tried by automatic
+> **This is a test version.** Two people have played 0.3.1 over the internet. What is new in 0.3.3 has only been tried by automatic
 > players, in several copies of the game on one PC, where all games stayed the same. Nobody has played with three or four on real PCs
 > yet. So expect problems and please [tell us about them](#tell-us-about-problems).
 
@@ -16,6 +16,10 @@ This is a **test branch** of [CDS Online Co-op](https://github.com/SanyaTheNight
 [Good to know](#good-to-know) · [What was tested](#what-was-tested-and-what-wasnt) · [Please try this](#please-try-this) · [Problems](#tell-us-about-problems)
 
 ## What's new
+**New in 0.3.3**
+- **Two special slots** on the loadout screen: **C4** (comes with its detonator) or **anti-tank mines**, in any mission
+- **Choose how many** you carry: magazines, grenades, rockets and charges. Press Square / X (keyboard: Space), then left and right
+
 **New in 0.3.2**
 - **Restarting a mission** keeps your looks and weapons, and the trainer opens by controller again
 - **Joining late** gets you a fair share of the soldiers: with two players, two each
@@ -38,7 +42,7 @@ Everything from the normal version is still in: vehicles, mouse-aimed tanks, san
 You need your own copy of the game, the **Steam or GOG version**. No game files are included here.
 
 **Windows**
-1. Download `CDS-Online-Co-op-0.3.2-test.zip` from [its release page](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/releases/tag/v0.3.2-test) and unzip it.
+1. Download `CDS-Online-Co-op-0.3.3-test.zip` from [its release page](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/releases/tag/v0.3.3-test) and unzip it.
 2. Close the game, run `DesertStormModSetup.exe` and press **Install** (or **Update / repair** if you already have the mod).
 3. Start the game as usual.
 
@@ -176,6 +180,8 @@ others the whole time.
 | Leaving, crashing, coming back in | Tested |
 | Restarting a mission: looks and weapons kept | Tested (new in 0.3.2) |
 | Sharing out and handing over soldiers | Tested with two and three players (new in 0.3.2) |
+| Special slots and amounts: placing and setting off C4, placing a mine, restart | Tested with two players in mission 6 (new in 0.3.3) |
+| **Loading a saved game with C4, or taking it into the next mission** | **Not yet** |
 | **The trainer on a real controller after a restart** | **Not yet** |
 | Pause, films, briefing, next mission, vehicles, sandbox | Tested |
 | A bad internet line | Tested with an imitated one |
@@ -199,7 +205,7 @@ Whatever you try helps, and "it just worked" is worth telling us too.
 7. A Steam Deck together with Windows PCs
 
 ## Tell us about problems
-Open an [issue](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/issues) and say it is about **0.3.2 test**. This helps us most:
+Open an [issue](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/issues) and say it is about **0.3.3 test**. This helps us most:
 
 - Which mission, how many players, and who was the host
 - What happened, and what you did just before

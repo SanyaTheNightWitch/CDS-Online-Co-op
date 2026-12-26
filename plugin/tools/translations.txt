@@ -759,3 +759,6 @@ pl:Moving vegetation|Ruchoma roślinność
 pl:Less shrubs|Mniej krzewów
 pl:Extended draw distance|Większy zasięg widzenia
 pl:Textured reflections|Teksturowane odbicia
+SPECIAL %d|SPECIAL %d|SPEZIAL %d|ESPECIAL %d|SPECIALE %d|SPECJALNE %d
+AMOUNT|QUANTITE|ANZAHL|CANTIDAD|QUANTITÀ|ILOŚĆ
+ITEM|OBJET|GEGENSTAND|OBJETO|OGGETTO|PRZEDMIOT

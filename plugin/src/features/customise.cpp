@@ -84,6 +84,7 @@ struct Screen {
     int textPage = 0, textPages = 1;  // page of the text shown (BRIEFING tab, MISSION tab descriptions): only for the eye
     int tab = 0;
     bool open = false, ready = false;   // online
+    bool amounts = false;   // Left / Right change how many, not what
 } g_screens[4];
 Screen* S = &g_screens[0];
 int g_ticks = 0;   // online: frames since the game began, alike on both PCs
@@ -93,7 +94,7 @@ bool g_briefingClosed = false, g_briefingMessageSent = false;   // the game's br
 bool g_linkedLevel = false;   // this level continues g_linkedFrom
 bool g_scriptLevel = false;   // a Lua mission (scripthost.cpp)
 std::string g_linkedFrom;     // "Mission4"
-enum Row { kRowUniform, kRowFace, kRowVoice, kRowMain, kRowSidearm, kRowLauncher, kRowGrenades, kRowCount };
+enum Row { kRowUniform, kRowFace, kRowVoice, kRowMain, kRowSidearm, kRowLauncher, kRowGrenades, kRowSpecial1, kRowSpecial2, kRowCount };
 enum Tab { kTabBriefing, kTabMission, kTabSquad, kTabOverview, kTabCount };
 const char* const kTabNames[kTabCount] = {"BRIEFING", "MISSION", "SQUAD", "OVERVIEW"};
 bool MapTab() { return S->tab == kTabBriefing || S->tab == kTabMission || S->tab == kTabOverview; }
@@ -328,7 +329,7 @@ void ApplySkin(uint8_t* soldier, uint8_t* entry) {
 }
 
 // ---- kit ----
-enum class Slot { Main, Sidearm, Launcher, Grenades };
+enum class Slot { Main, Sidearm, Launcher, Grenades, Special };
 
 // Weapons by class (definition +0xC0: 0 AK, 1 SMG, 2 sniper, 3 pistol, 4 MG, 5 rockets, 7 frag, 10 shotgun, 11 smoke,
 // 12 M16A2 - see rumble.cpp).
@@ -337,7 +338,8 @@ bool InSlot(uint8_t* def, Slot slot) {
     return slot == Slot::Main       ? (cls == 0 || cls == 1 || cls == 2 || cls == 4 || cls == 10 || cls == 12)
            : slot == Slot::Sidearm  ? cls == 3
            : slot == Slot::Launcher ? cls == 5
-                                    : (cls == 7 || cls == 11);
+           : slot == Slot::Grenades ? (cls == 7 || cls == 11)
+                                    : true;                 // special: told apart by KitSlotOf alone
 }
 
 // The soldier's weapons in a slot: (item, definition).
@@ -350,6 +352,7 @@ std::vector<std::pair<uint8_t*, uint8_t*>> KitItems(uint8_t* soldier, Slot slot)
         if (!it || *reinterpret_cast<int*>(it + 4) != 6) continue;
         auto* def = *reinterpret_cast<uint8_t**>(it + 0x24);
         // (and a kit weapon of that slot by its Weaps.txt row: the airstrike designator is class 5 like the LAWs)
+        if (slot == Slot::Special && *reinterpret_cast<int*>(it + 8) != -1) continue;   // the mission's own (numbered) stays
         if (def && *reinterpret_cast<int*>(def) == 5 && *reinterpret_cast<const char**>(def + 4) && InSlot(def, slot) &&
             features::KitSlotOf(*reinterpret_cast<const char**>(def + 4)) == static_cast<int>(slot))
             out.push_back({it, def});
@@ -449,6 +452,110 @@ void ChangeKit(uint8_t* soldier, Slot slot, int dir) {
         return;   // (no settle: running time let the game switch a freshly made gun back to the knife)
     dslog::Write("Customise: kit %d %s -> %s", s, curName.empty() ? "(none)" : curName.c_str(),
                  choices[next].empty() ? "(none)" : choices[next].c_str());
+}
+
+// ---- the two special slots and the amounts ----
+// Which special item each of the two rows shows, by role. Kept while the screen is used so that changing one row never
+// moves the other; rebuilt from what the soldier carries whenever it no longer fits.
+std::string g_special[4][2];
+
+std::string IdOf(uint8_t* def) { return *reinterpret_cast<const char**>(def + 4); }
+
+std::string SpecialAt(const Member& m, int k) {
+    std::vector<std::string> have;
+    for (auto& [item, def] : KitItems(m.soldier, Slot::Special))
+        if (std::find(have.begin(), have.end(), IdOf(def)) == have.end()) have.push_back(IdOf(def));
+    std::sort(have.begin(), have.end());
+    std::string* slot = g_special[m.role & 3];
+    for (int i = 0; i < 2; ++i)
+        if (std::find(have.begin(), have.end(), slot[i]) == have.end() || (i == 1 && slot[1] == slot[0])) slot[i].clear();
+    for (const std::string& id : have)
+        if (id != slot[0] && id != slot[1]) {
+            if (slot[0].empty()) slot[0] = id;
+            else if (slot[1].empty()) slot[1] = id;
+        }
+    return slot[k];
+}
+
+void SetSpecial(const Member& m, int k, const std::string& want) {
+    const std::string cur = SpecialAt(m, k);
+    if (_stricmp(cur.c_str(), want.c_str()) == 0) return;
+    if (!want.empty() && !features::KitSwap(m.soldier, nullptr, want, 4)) return;
+    for (auto& [item, def] : KitItems(m.soldier, Slot::Special))
+        if (!cur.empty() && IdOf(def) == cur) features::KitSwap(m.soldier, item, "", 4);
+    g_special[m.role & 3][k] = want;
+    dslog::Write("Customise: special %d %s -> %s", k + 1, cur.empty() ? "(none)" : cur.c_str(), want.empty() ? "(none)" : want.c_str());
+}
+
+std::vector<std::string> SpecialChoices(const Member& m, int k) {
+    const std::string other = SpecialAt(m, 1 - k);
+    std::vector<std::string> out = {""};
+    for (const std::string& c : features::KitChoices(4))
+        if (_stricmp(c.c_str(), other.c_str()) != 0) out.push_back(c);
+    return out;
+}
+
+void ChangeSpecial(const Member& m, int k, int dir) {
+    const std::vector<std::string> choices = SpecialChoices(m, k);
+    const std::string cur = SpecialAt(m, k);
+    const int n = static_cast<int>(choices.size());
+    int idx = 0;
+    for (int i = 0; i < n; ++i)
+        if (_stricmp(choices[i].c_str(), cur.c_str()) == 0) idx = i;
+    SetSpecial(m, k, choices[(idx + dir + n) % n]);
+}
+
+// The items a row's amount is about, one group per type (a stack of launchers is several items of one type).
+std::vector<std::vector<uint8_t*>> AmountItems(const Member& m, int row) {
+    const Slot slot = row == kRowMain ? Slot::Main : row == kRowSidearm ? Slot::Sidearm : row == kRowLauncher ? Slot::Launcher
+                      : row == kRowGrenades ? Slot::Grenades : Slot::Special;
+    std::vector<std::vector<uint8_t*>> out;
+    if (row < kRowMain) return out;
+    const std::string only = slot == Slot::Special ? SpecialAt(m, row - kRowSpecial1) : "";
+    std::vector<std::string> ids;
+    for (auto& [item, def] : KitItems(m.soldier, slot)) {
+        if (slot == Slot::Special && IdOf(def) != only) continue;
+        const size_t at = std::find(ids.begin(), ids.end(), IdOf(def)) - ids.begin();
+        if (at == ids.size()) ids.push_back(IdOf(def)), out.emplace_back();
+        out[at].push_back(item);
+        if (slot == Slot::Main || slot == Slot::Sidearm) break;   // the one the row changes
+    }
+    return out;
+}
+
+int MostAmount(int row) { return row == kRowMain || row == kRowSidearm ? 20 : row == kRowGrenades ? 8 : 6; }
+
+int Amount(const Member& m, int row) {
+    const auto groups = AmountItems(m, row);
+    if (groups.empty()) return 0;
+    int n = 0;
+    for (uint8_t* item : groups[0]) n += features::KitAmount(item);
+    return n;
+}
+
+void SetAmount(const Member& m, int row, int n) {
+    if (row == kRowLauncher || row >= kRowSpecial1) {   // one item per rocket / charge: all out, then n anew
+        const int slot = row == kRowLauncher ? 2 : 4;
+        for (const auto& group : AmountItems(m, row)) {
+            const std::string id = IdOf(*reinterpret_cast<uint8_t**>(group[0] + 0x24));
+            for (uint8_t* item : group) features::KitSwap(m.soldier, item, "", slot);
+            if (slot == 4) features::KitSwap(m.soldier, nullptr, id, slot, n);
+            else
+                for (int k = 0; k < n; ++k) features::KitSwap(m.soldier, nullptr, id, slot, 1);
+        }
+        return;
+    }
+    for (const auto& group : AmountItems(m, row))
+        for (size_t i = 0; i < group.size(); ++i) features::SetKitAmount(group[i], i ? 0 : n);   // a stack: all on the first
+}
+
+void ChangeAmount(const Member& m, int row, int dir) {
+    const int cur = Amount(m, row);
+    if (!cur) return;
+    const int next = std::clamp(cur + dir, 1, std::max(cur, MostAmount(row)));
+    if (next == cur) return;
+    SetAmount(m, row, next);
+    dslog::Write("Customise: row %d amount %d -> %d", row, cur, next);
 }
 
 // ---- remembered choices (registry Enhancements\Loadout<SP|Coop><role> = "uniform;face;main;sidearm;launcher") ----
@@ -559,7 +666,13 @@ std::string CurrentChoice(const Member& m) {
         v += ";";
         v += items.empty() ? "-" : *reinterpret_cast<const char**>(items[0].second + 4);
     }
-    return v + ";" + GrenadeSet(m.soldier);
+    v += ";" + GrenadeSet(m.soldier);
+    for (int k = 0; k < 2; ++k) {
+        const std::string id = SpecialAt(m, k);
+        v += ";" + (id.empty() ? "-" : id);
+    }
+    for (int row = kRowMain; row < kRowCount; ++row) v += (row == kRowMain ? ";" : ",") + std::to_string(Amount(m, row));
+    return v;
 }
 
 // Mission 1 with two players: Foley starts in his cell and has nothing until he is let out (soldier +0x284 bit 0x200 is cleared
@@ -617,6 +730,23 @@ void ApplyChoice(const Member& m, const std::string& value) {
         if (part[5] == "-" || std::find_if(g.begin(), g.end(), [&](const std::string& c) { return _stricmp(c.c_str(), part[5].c_str()) == 0; }) != g.end())
             SetGrenades(m.soldier, part[5]);
     }
+    if (part.size() > 7) {
+        for (int k = 0; k < 2; ++k)   // both cleared of what goes first, so the two can trade places
+            if (_stricmp(SpecialAt(m, k).c_str(), part[6 + k] == "-" ? "" : part[6 + k].c_str()) != 0) SetSpecial(m, k, "");
+        const std::vector<std::string> may = features::KitChoices(4);
+        for (int k = 0; k < 2; ++k)
+            if (std::find_if(may.begin(), may.end(), [&](const std::string& c) { return _stricmp(c.c_str(), part[6 + k].c_str()) == 0; }) != may.end())
+                SetSpecial(m, k, part[6 + k]);
+    }
+    if (part.size() > 8) {   // amounts, one per row from the main weapon on; 0 = leave
+        const char* p = part[8].c_str();
+        for (int row = kRowMain; row < kRowCount && *p; ++row) {
+            const int n = atoi(p);
+            if (n > 0 && n != Amount(m, row)) SetAmount(m, row, std::min(n, MostAmount(row)));
+            p += strcspn(p, ",");
+            if (*p) ++p;
+        }
+    }
 }
 
 std::vector<std::string> SplitChoice(const std::string& value) {
@@ -660,10 +790,12 @@ void ApplyNetKits() {
             kit = "-1;-1" + kit.substr(cut);
         ApplyChoice(g_squad[i], kit);
         dslog::Write("Customise: %s - %s", kRoleNames[g_squad[i].role], kit.c_str());
+        dslog::Write("Customise: %s now %s", kRoleNames[g_squad[i].role], CurrentChoice(g_squad[i]).c_str());
     }
 }
 
 void ApplyChoices() {
+    for (auto& r : g_special) r[0].clear(), r[1].clear();   // (a new level: on every PC alike)
     if (Linked()) return ApplyNetKits();
     for (int i = 0; i < g_squadCount; ++i) {
         char buf[512] = {};
@@ -1055,7 +1187,7 @@ uint32_t ReadInput() {
 // A row a Lua mission fixed for this soldier (game.kit with lock): uniform / soldier rows when it set a uniform, the
 // kit rows it named.
 bool RowLocked(const Member& m, int row) {
-    if (row >= kRowMain && row <= kRowGrenades && Prisoner(m.soldier)) return true;
+    if (row >= kRowMain && Prisoner(m.soldier)) return true;
     const ScriptKit* k = KitRule(m.soldier);
     if (!k || !k->lock) return false;
     if (row == kRowUniform || row == kRowFace) return !k->uniform.empty();
@@ -1065,8 +1197,8 @@ bool RowLocked(const Member& m, int row) {
     if (row == kRowGrenades) return !k->slot[3].empty();
     return false;
 }
-const char* const kRowNames[kRowCount] = {"UNIFORM", "SOLDIER", "VOICE", "MAIN WEAPON", "SIDEARM", "LAUNCHER", "GRENADES"};
-constexpr float kRowTop = 0.20f, kOptH = 0.075f;  // fractions of the screen height
+const char* const kRowNames[kRowCount] = {"UNIFORM", "SOLDIER", "VOICE", "MAIN WEAPON", "SIDEARM", "LAUNCHER", "GRENADES", "SPECIAL 1", "SPECIAL 2"};
+constexpr float kRowTop = 0.20f, kOptH = 0.068f;  // fractions of the screen height
 float RowY(int r, float H) { return H * (kRowTop + r * kOptH); }
 
 // ---- tabs ----
@@ -1252,6 +1384,14 @@ void Change(int dir) {
         dslog::Write("Customise: %s voice -> %s", kRoleNames[m.role], features::VoiceLabel(v));
         return;
     }
+    if (S->amounts && S->row >= kRowMain) {
+        ChangeAmount(m, S->row, dir);
+        return;
+    }
+    if (S->row >= kRowSpecial1) {
+        ChangeSpecial(m, S->row - kRowSpecial1, dir);
+        return;
+    }
     if (S->row == kRowGrenades) {
         ChangeGrenades(m.soldier, dir);
         return;
@@ -1401,6 +1541,7 @@ void Work(uint32_t in) {
     }
     if (MapTab()) ReadObjectives();
     if (S->tab == kTabOverview && (in & kPlay)) features::StartOverview();
+    if (S->tab == kTabSquad && (in & kPlay)) S->amounts = !S->amounts;   // Square / X / Space: what or how many
     if (S->tab == kTabBriefing) {
         if (in & kUp) S->textPage = std::max(0, S->textPage - 1);
         if (in & kDown) S->textPage = std::min(S->textPages - 1, S->textPage + 1);
@@ -1495,14 +1636,15 @@ std::string PromptLine(bool last) {
     auto pad = [&](int button) {  // game button numbering (0 Triangle .. 7 R1)
         return static_cast<Icon>(static_cast<int>(style == 2 ? Icon::XbTriangle : Icon::PsTriangle) + button);
     };
+    const std::string amounts = S->tab != kTabSquad ? std::string() : S->amounts ? "ITEM     " : "AMOUNT     ";
     if (!style)
-        return icon(Icon::KbArrowUp) + icon(Icon::KbArrowDown) + " CHOOSE     " +
+        return (amounts.empty() ? amounts : "SPACE " + amounts) + icon(Icon::KbArrowUp) + icon(Icon::KbArrowDown) + " CHOOSE     " +
                icon(Icon::KbArrowLeft) + icon(Icon::KbArrowRight) + " CHANGE     " +
                (S->tab == kTabSquad ? icon(Icon::KbQ) + icon(Icon::KbE) + " SOLDIER     " : std::string()) +
                icon(Icon::KbShift) + icon(Icon::KbTab) + icon(Icon::KbTab) + " TAB     " + icon(Icon::KbEnter) + " " + action;
     const Icon vertical = style == 2 ? Icon::XbDpadVertical : Icon::PsDpadVertical;
     const Icon horizontal = style == 2 ? Icon::XbDpadHorizontal : Icon::PsDpadHorizontal;
-    return icon(vertical) + " CHOOSE     " + icon(horizontal) + " CHANGE     " +
+    return (amounts.empty() ? amounts : icon(pad(3)) + " " + amounts) + icon(vertical) + " CHOOSE     " + icon(horizontal) + " CHANGE     " +
            (S->tab == kTabSquad ? icon(pad(6)) + icon(pad(7)) + " SOLDIER     " : std::string()) + icon(pad(4)) + icon(pad(5)) +
            " TAB     " + icon(pad(2)) + " " + action;
 }
@@ -1515,6 +1657,8 @@ bool HasOptions(const Member& m, int row) {
     const bool known = CurrentSkin(m.soldier, m.role, u, idx);
     if (row == kRowUniform) return known && UniformOptions(m.role).size() > 1;
     if (row == kRowFace) return known && StepSkin(u, m.role, idx, 1, OptionOf(u, m.role, idx)) != idx;
+    if (S->amounts && row >= kRowMain) return Amount(m, row) > 0;
+    if (row >= kRowSpecial1) return SpecialChoices(m, row - kRowSpecial1).size() > 1;
     if (row == kRowGrenades) {
         const std::string cur = GrenadeSet(m.soldier);
         for (const std::string& c : GrenadeChoices())
@@ -1742,9 +1886,22 @@ void DrawScreen(float W, float H) {
         case kRowSidearm: KitText(m.soldier, Slot::Sidearm, value, sizeof value); break;
         case kRowLauncher: KitText(m.soldier, Slot::Launcher, value, sizeof value); break;
         case kRowGrenades: KitText(m.soldier, Slot::Grenades, value, sizeof value); break;
+        case kRowSpecial1:
+        case kRowSpecial2: {
+            const std::string id = SpecialAt(m, r - kRowSpecial1);
+            strcpy_s(value, "-");
+            for (auto& [item, def] : KitItems(m.soldier, Slot::Special))
+                if (IdOf(def) == id) { snprintf(value, sizeof value, "%s", WeaponLabel(def)); break; }
+            break;
         }
-        if (r >= kRowMain && r <= kRowGrenades && Prisoner(m.soldier)) strcpy_s(value, r == kRowMain ? "NONE - PRISONER" : "-");
-        const float maxW = W * 0.27f;
+        }
+        if (const int n = r >= kRowMain && !Prisoner(m.soldier) ? Amount(m, r) : 0) {   // "x5" at the row's right end
+            char count[16];
+            snprintf(count, sizeof count, "x%d", n);
+            Text(count, W * 0.925f, y + optH * 0.85f, r == S->row && S->amounts ? kGoldText : kDim);
+        }
+        if (r >= kRowMain && Prisoner(m.soldier)) strcpy_s(value, r == kRowMain ? "NONE - PRISONER" : "-");
+        const float maxW = W * (r >= kRowMain ? 0.235f : 0.27f);
         std::string shown = value;
         if (HasOptions(m, r)) {   // "< value >" only when Left / Right would change something
             shown = "< " + Fit(overlay::MenuFont(), value, maxW - overlay::TextWidth(overlay::MenuFont(), "<  >")) + " >";

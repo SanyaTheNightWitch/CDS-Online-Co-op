@@ -1,5 +1,5 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.3.2 test. Up to four players. Unfinished. Unofficial fan mod.
+Version 0.3.3 test. Up to four players. Unfinished. Unofficial fan mod.
 =====================================================================
 
 THIS IS A TEST VERSION
@@ -13,6 +13,12 @@ Expect problems, and please tell us about them (part 9).
   0.26 or any other version.
 - It takes the place of the version you have. Your settings and saved games stay.
 - Back to the normal version: run the setup of 0.26 again.
+
+NEW IN 0.3.3
+- The loadout screen has two special slots, SPECIAL 1 and SPECIAL 2: C4 (comes
+  with its detonator) or anti-tank mines, in any mission.
+- Every weapon row shows how many you carry. Press Square / X (keyboard:
+  Space), then left and right change the amount. Press it again to choose items.
 
 NEW IN 0.3.2
 - After restarting a mission the trainer opens again by controller.

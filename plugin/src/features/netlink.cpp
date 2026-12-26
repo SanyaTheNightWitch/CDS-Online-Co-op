@@ -1952,6 +1952,33 @@ void features::NetFrame(uint32_t hash, bool hashed) {
         dslog::Write("Test: player %d picks up: %d", g_tick == 300 ? 1 : 2, features::PickUpTest(*reinterpret_cast<uint8_t**>(kBlocks + (g_tick == 300 ? 0 : kBlockSize) + 0x310)));
     static const int slow = testenv("DS_SLOWLOAD") && features::ProbeTest() ? atoi(testenv("DS_SLOWLOAD")) : 0;
     if (slow && g_me == 1 && g_tick == 5) Sleep(slow);
+    // Tests: DS_ITEM=<weapon id>: in frame 600 each player's soldier takes it (from what he carries) into his hands; what
+    // he holds and how much is logged every 100 frames.
+    static const char* const item = features::ProbeTest() ? testenv("DS_ITEM") : nullptr;
+    if (item && g_tick >= 600 && (g_tick == 600 || g_tick % 25 == 0))
+        for (int i = 0; i < g_levelPlayers; ++i) {
+            auto* s = *reinterpret_cast<uint8_t**>(kBlocks + i * kBlockSize + 0x310);
+            if (!s) continue;
+            auto* inv = *reinterpret_cast<uint8_t**>(s + 0x26B8);
+            char all[600] = {};
+            for (int k = 0, n = 0; inv && k < 25; ++k) {
+                auto* it = *reinterpret_cast<uint8_t**>(inv + 4 * k);
+                auto* def = it && *reinterpret_cast<int*>(it + 4) == 6 ? *reinterpret_cast<uint8_t**>(it + 0x24) : nullptr; if (it && !def && i == 0) n += snprintf(all + n, sizeof all - n, " %s[type %d]", it == *reinterpret_cast<uint8_t**>(s + 0x26B0) ? "*" : "", *reinterpret_cast<int*>(it + 4));
+                if (!def) continue;
+                const char* id = *reinterpret_cast<const char**>(def + 4);
+                if (g_tick == 600 && !_stricmp(id, item) && features::KitRounds(it) > 0) reinterpret_cast<void(__thiscall*)(void*, void*, int)>(0x42EC10)(s, it, 1);
+                n += snprintf(all + n, sizeof all - n, " %s%s:%d", it == *reinterpret_cast<uint8_t**>(s + 0x26B0) ? "*" : "", id + 7, features::KitRounds(it));
+            }
+            dslog::Write("Test: frame %u, player %d carries%s", g_tick, i + 1, all);
+            for (int k = 0; g_tick == 1500 && inv && k < 25; ++k) {   // then the C4 detonator, if he has one
+                auto* it = *reinterpret_cast<uint8_t**>(inv + 4 * k);
+                auto* def = it ? *reinterpret_cast<uint8_t**>(it + 0x24) : nullptr;
+                const char* id = def ? *reinterpret_cast<const char**>(def + 4) : nullptr;
+                if (!id || _stricmp(id, "C4Detonator")) continue;
+                reinterpret_cast<void(__thiscall*)(void*, void*, int)>(0x42EC10)(s, it, 1);
+                dslog::Write("Test: player %d takes the detonator", i + 1);
+            }
+        }
     // Tests: DS_SNIPE=<weapon>: both players hold it and look through it, player 1 in frames 300-1100, player 2 in 700-1500.
     static const bool snipe = testenv("DS_SNIPE") && features::ProbeTest();
     if (snipe && (g_tick == 250 || g_tick == 280 || (g_tick >= 300 && g_tick <= 1500)))
