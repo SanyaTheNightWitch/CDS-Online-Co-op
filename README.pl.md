@@ -1,6 +1,6 @@
 # CDS Online Co-op
 
-**💬 [Dołącz do naszego Discorda](https://discord.gg/nyTPv7aUPQ)**, jeśli masz pytania lub chcesz zgłosić błąd, a nie chcesz pisać na GitHubie (po angielsku).
+[![Discord: dołącz do serwera](https://img.shields.io/badge/Discord-do%C5%82%C4%85cz%20do%20serwera-5865F2?logo=discord&logoColor=white)](https://discord.gg/nyTPv7aUPQ) jeśli masz pytania lub chcesz zgłosić błąd, a nie chcesz pisać na GitHubie (po angielsku).
 
 **Zagraj w kampanię *Conflict: Desert Storm* (2002) przez internet ze znajomym, każdy na swoim komputerze lub Steam Decku.**
 

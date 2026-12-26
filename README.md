@@ -1,6 +1,6 @@
 # CDS Online Co-op
 
-**💬 [Join our Discord](https://discord.gg/nyTPv7aUPQ)** for questions and bug reports, if you'd rather not post on GitHub.
+[![Discord: join our server](https://img.shields.io/badge/Discord-join%20our%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/nyTPv7aUPQ) for questions and bug reports, if you'd rather not post on GitHub.
 
 **Read this in:** English · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Polski](README.pl.md)
 
