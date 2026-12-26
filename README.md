@@ -14,7 +14,7 @@ Local split-screen co-op is in there too (**MULTIPLAYER > LOCAL CO-OP**). It com
 isn't the focus here. You are welcome to try it, but we haven't tested it with this mod.
 
 ## What you need
-- Your own copy of Conflict: Desert Storm, the **Steam version**. No game files are included here.
+- Your own copy of Conflict: Desert Storm, the **Steam or GOG version**. No game files are included here.
 - For co-op, two people who both own the game and have the same version of this mod.
 
 ### Tested on
@@ -22,7 +22,8 @@ isn't the focus here. You are welcome to try it, but we haven't tested it with t
 |---|---|
 | Windows 11 | Played on a couple of missions, not the full game |
 | Steam Deck (SteamOS) | Played on a couple of missions, not the full game |
-| GOG version of the game | We haven't tested it ourselves. One player used the mod with it earlier and it was fine, but we haven't tried co-op with it yet. The setup is made for the Steam version: if your copy differs, it tells you and changes nothing. Steam invites may not work without the game on Steam; joining by address doesn't need Steam |
+| GOG version of the game | Works for a player who used the mod with it. We don't have this version ourselves and haven't tried co-op on it yet. Steam invites may not work without the game on Steam; joining by address doesn't need Steam. If the setup doesn't accept your copy, it changes nothing: please [report it](#reporting-a-problem) |
+| Other versions of the game, such as a separate German one (sold on CD in 2002) | Not tested. If the setup doesn't recognise your copy, it tells you and changes nothing |
 | Other Linux systems | Not tested yet, but you're very welcome to try! Sorry, we don't have the time to support them right now, but the source is open, so feel free to adapt it for your system |
 
 **How far testing has come:** people have only played a couple of missions in co-op so far. Nobody has played the whole campaign through
@@ -33,9 +34,9 @@ The ready-made release is the recommended way; you don't have to build anything.
 
 **Windows**
 1. Download `CDS-Online-Co-op-0.24-beta.zip` from [Releases](../../releases) (marked "Latest") and unzip it.
-2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the game by itself. Windows may warn that the program
+2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the Steam version by itself; for GOG, choose the game's folder with **Browse**. Windows may warn that the program
    isn't signed: **More info > Run anyway**. If your antivirus complains, see [Antivirus warnings](#antivirus-warnings).
-3. Start the game from Steam as usual.
+3. Start the game as usual.
 
 **Steam Deck**
 1. Hold the power button, choose **Switch to Desktop**, download the same zip and extract it.

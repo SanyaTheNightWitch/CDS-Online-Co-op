@@ -18,7 +18,8 @@ Fixed
 - Three French texts showed wrong letters, a mistake of the original game
 
 Changed
-- The setup recognises the old version on CD, which can't be used, and says what to do
+- The setup recognises the old version on CD, which the mod isn't made for or tested on, and says what to do
+- The readme and the setup now say Steam or GOG version. Other versions of the game, such as a separate German one, aren't tested
 
 ## 0.24 beta
 Both players need this version: 0.24 does not join 0.23.
