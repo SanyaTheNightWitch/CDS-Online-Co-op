@@ -271,10 +271,11 @@ are welcome to try it, but we haven't tested it with this mod.
   game. If you change your screen or its resolution, run the setup again and
   press Update / repair. Do the same after Steam repairs or verifies the game.
 - Game language: English, French, German, Spanish, Italian or Polish. Choose it
-  in the launcher: Settings &gt; Game language. The cutscenes' speech, spoken
-  objectives and the pages this mod adds stay in English. Polish is text only,
-  without its special letters, and partly in English. In online co-op each
-  player can use their own language.
+  in the launcher: Settings &gt; Game language. The pages this mod adds change with
+  it; their translations were made by AI, so tell us if something reads wrong.
+  The cutscenes' speech, spoken objectives and this setup stay in English.
+  Polish is text only, without its special letters. In online co-op each player
+  can use their own language.
 - Load a saved game with the same version of the mod you saved it with, and
   don't load saves from the Spawner Campaign without the mod.
 - If Discord is running, your status shows the mission you are playing. You can

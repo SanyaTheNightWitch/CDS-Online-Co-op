@@ -21,16 +21,22 @@
 #include <wincodec.h>
 #undef small  // rpcndr.h (via wincodec.h) defines it as char
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <iterator>
+#include <set>
+#include <string>
 #include <vector>
 
+#include "core/env.h"
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/features.h"
+#include "features/translate.h"
+#include "generated/translations.h"
 
 namespace {
 // Direct3D 8 vtable indices / values (no d3d8.h in the SDK).
@@ -675,10 +681,99 @@ void overlay::FillRects(const float (*rects)[4], int count, uint32_t argb) {
 void* overlay::MenuFont() { return *reinterpret_cast<void**>(0x60EDB4); }
 
 int overlay::TextWidth(void* font, const char* text) {
-    return reinterpret_cast<int16_t(__thiscall*)(void*, const char*)>(0x53A0F0)(font, text);
+    return reinterpret_cast<int16_t(__thiscall*)(void*, const char*)>(0x53A0F0)(font, lang::Tr(text));
 }
 
 void overlay::DrawLabel(void* font, const char* text, int x, int y, uint32_t argb) {
     reinterpret_cast<void(__thiscall*)(void*, uint32_t)>(0x539F80)(font, argb);
-    reinterpret_cast<void(__thiscall*)(void*, const char*, int, int, int)>(0x53A7B0)(font, text, x, y, 0);
+    reinterpret_cast<void(__thiscall*)(void*, const char*, int, int, int)>(0x53A7B0)(font, lang::Tr(text), x, y, 0);
+    NoteLabel(font, text, x, y);
 }
+
+// Text cut into lines of at most maxW pixels (at spaces).
+std::vector<std::string> overlay::Wrap(void* font, const std::string& english, float maxW) {
+    const std::string text = lang::Tr(english.c_str());
+    std::vector<std::string> lines;
+    if (text.find('\n') == text.npos && TextWidth(font, text.c_str()) <= maxW) return {text};
+    std::string line, word;
+    auto flush = [&] {
+        if (!word.empty()) {
+            const std::string tryLine = line.empty() ? word : line + " " + word;
+            if (!line.empty() && TextWidth(font, tryLine.c_str()) > maxW) lines.push_back(line), line = word;
+            else line = tryLine;
+            word.clear();
+        }
+    };
+    for (char c : text) {
+        if (c == ' ' || c == '\n' || c == '\r') {
+            flush();
+            if (c == '\n' && !line.empty()) lines.push_back(line), line.clear();
+        } else {
+            word += c;
+        }
+    }
+    flush();
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
+std::string overlay::Fit(void* font, const std::string& english, float maxW) {
+    const std::string text = lang::Tr(english.c_str());
+    if (!font || maxW <= 0 || TextWidth(font, text.c_str()) <= maxW) return text;
+    std::string cut = text;
+    while (cut.size() > 1) {
+        cut.pop_back();
+        if (TextWidth(font, (cut + "...").c_str()) <= maxW) {
+#ifndef DS_DIST
+            static std::set<std::string> told;   // tests: which translation is too long
+            if (testenv("DS_LANG") && told.insert(text).second) dslog::Write("[fit]  cut to \"%s...\": %s", cut.c_str(), text.c_str());
+#endif
+            return cut + "...";
+        }
+    }
+    return cut;
+}
+
+int overlay::DrawCentred(void* font, const char* text, int w, int y, int lineH, uint32_t argb) {
+    const std::vector<std::string> lines = Wrap(font, text, w * 0.96f);
+    for (const std::string& l : lines) DrawLabel(font, l.c_str(), (w - TextWidth(font, l.c_str())) / 2, y, argb), y += lineH;
+    return static_cast<int>(lines.size());
+}
+
+#ifndef DS_DIST
+// Tests (DS_LANG): the texts of a frame that leave the screen or run into another one, once each in the log.
+namespace {
+struct Label { std::string text; int x, y, w, cap; };
+std::vector<Label> g_labels;
+}
+void overlay::NoteLabel(void* font, const char* text, int x, int y) {
+    static const bool on = testenv("DS_LANG") != nullptr;
+    if (on && text && text[0] && text[1] && g_labels.size() < 400) g_labels.push_back({lang::Tr(text), x, y, TextWidth(font, text), TextWidth(font, "M")});
+}
+void overlay::CheckLabels() {
+    static std::set<std::string> told;
+    static bool widths = false;   // widths.txt: how wide each of our texts is in the two fonts, in thousandths of the picture's height
+    void *small = MenuFont(), *large = *reinterpret_cast<void**>(kLargeFont);
+    const auto* r = *reinterpret_cast<const uint8_t* const*>(0x63C924);
+    if (!widths && !g_labels.empty() && r && large) {
+        widths = true;
+        const int h = *reinterpret_cast<const int*>(r + 0x4068C);
+        if (FILE* f = fopen("widths.txt", "w")) {
+            for (const auto& row : gen::kTexts) fprintf(f, "%d %d %s|%s\n", TextWidth(small, row[0]) * 1000 / h, TextWidth(large, row[0]) * 1000 / h, row[0], lang::Tr(row[0]));
+            fclose(f);
+        }
+    }
+    const int W = r ? *reinterpret_cast<const int*>(r + 0x40688) : 0;
+    for (size_t i = 0; W && i < g_labels.size() && told.size() < 200; ++i) {
+        const Label& a = g_labels[i];
+        if ((a.x < 0 || a.x + a.w > W) && told.insert(a.text).second) dslog::Write("[fit]  off the screen by %d of %d: %s", std::max(-a.x, a.x + a.w - W), W, a.text.c_str());
+        for (size_t j = i + 1; j < g_labels.size(); ++j) {
+            const Label& b = g_labels[j];
+            const int common = std::min(a.x + a.w, b.x + b.w) - std::max(a.x, b.x);
+            if (common > 2 && abs(a.y - b.y) < std::min(a.cap, b.cap) * 8 / 10 && !(a.text == b.text && abs(a.x - b.x) < 4) && told.insert(a.text + "|" + b.text).second)
+                dslog::Write("[fit]  %d of %d over each other: %s | %s", common, W, a.text.c_str(), b.text.c_str());
+        }
+    }
+    g_labels.clear();
+}
+#endif

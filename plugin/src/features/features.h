@@ -93,7 +93,7 @@ const char* VoiceLabel(int v);
 std::string VoiceText(uint8_t* soldier, int role);   // what the VOICE row shows
 bool SoldierHasOwnVoice(uint8_t* soldier);           // his skin brings a voice (.skin "voice line")
 void ApplyLanguage();                     // language.cpp: the game's texts and speech in the language set
-const char* LanguageName(uint32_t i);     // nullptr after the last one
+const wchar_t* LanguageName(uint32_t i);  // in that language; nullptr after the last one
 int SpeechLanguage();                     // mods.cpp: 0 UK / 6 US English speech; -1 another language (no accents)
 std::string SkinVoice(const char* texture);  // mods.cpp: bank name of a .skin's own voice ("" = none)
 // Factions = the skin tables' sides (uniform index 0 SAS, 1 US Delta, 2 Russian, 3 Iraqi) as bits.

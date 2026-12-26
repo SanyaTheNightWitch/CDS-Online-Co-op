@@ -20,6 +20,7 @@
 #include "core/settings.h"
 #include "features/click.h"
 #include "features/features.h"
+#include "features/translate.h"
 #include "features/framerec.h"
 #include "features/padio.h"
 #include "features/launcher_pad.h"
@@ -74,7 +75,7 @@ constexpr uint32_t kDeadzones[] = {10, 15, 20, 25, 30, 40, 50};
 constexpr const char* kSplitLayouts[splitscreen::kLayoutCount] = {"Horizontal (top / bottom)",
                                                                   "Vertical (side by side)"};
 
-HFONT g_font = nullptr;
+HFONT g_font = nullptr, g_polishFont = nullptr;
 
 RECT Dlu(HWND dlg, int x, int y, int w, int h) {
     RECT r{x, y, x + w, y + h};
@@ -84,16 +85,41 @@ RECT Dlu(HWND dlg, int x, int y, int w, int h) {
 
 HWND Add(HWND dlg, const char* cls, const char* text, DWORD style, int id, int x, int y, int w, int h) {
     RECT r = Dlu(dlg, x, y, w, h);
-    HWND c = CreateWindowExA(0, cls, text, WS_CHILD | WS_VISIBLE | style, r.left, r.top, r.right - r.left,
+    HWND c = CreateWindowExW(0, std::wstring(cls, cls + strlen(cls)).c_str(), lang::Wide(text).c_str(), WS_CHILD | WS_VISIBLE | style, r.left, r.top, r.right - r.left,
                              r.bottom - r.top, dlg, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                              GetModuleHandleA(nullptr), nullptr);
     SendMessageA(c, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), FALSE);
     return c;
 }
 
-void AddItem(HWND combo, const char* text, LPARAM data) {
-    auto i = SendMessageA(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
+void AddItem(HWND combo, const std::wstring& text, LPARAM data) {
+    auto i = SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text.c_str()));
     SendMessageA(combo, CB_SETITEMDATA, i, data);
+}
+void AddItem(HWND combo, const char* text, LPARAM data) { AddItem(combo, lang::Wide(text), data); }
+
+// The game's own windows are English in every copy: their texts in the chosen language too (English: left alone).
+void TranslateControls(HWND dlg) {
+    auto one = [](HWND w, LPARAM) -> BOOL {
+        char cls[32], text[128];
+        GetClassNameA(w, cls, sizeof cls);
+        if (_stricmp(cls, "ComboBox") == 0 || _stricmp(cls, "Edit") == 0 || !GetWindowTextA(w, text, sizeof text)) return TRUE;
+        if (const std::wstring now = lang::Wide(text); now != std::wstring(text, text + strlen(text))) SetWindowTextW(w, now.c_str());
+        return TRUE;
+    };
+    if (!settings::Get().language) return;
+    if (settings::Get().language == 5) {   // Polish: the window's old font has no Polish letters in lists, its successor has
+        static HFONT font = nullptr;
+        LOGFONTW f{};
+        if (const HFONT old = reinterpret_cast<HFONT>(SendMessageA(dlg, WM_GETFONT, 0, 0)); !font && old && GetObjectW(old, sizeof f, &f))
+            wcscpy_s(f.lfFaceName, L"Microsoft Sans Serif"), f.lfCharSet = EASTEUROPE_CHARSET, f.lfOutPrecision = OUT_TT_ONLY_PRECIS, font = CreateFontIndirectW(&f);
+        if (font) {
+            g_polishFont = font;
+            EnumChildWindows(dlg, [](HWND w, LPARAM to) -> BOOL { return SendMessageA(w, WM_SETFONT, to, FALSE), TRUE; }, reinterpret_cast<LPARAM>(font));
+        }
+    }
+    one(dlg, 0);
+    EnumChildWindows(dlg, one, 0);
 }
 
 // Selects the item whose data == value, adding "<value><suffix>" if the registry holds an unlisted value.
@@ -156,7 +182,7 @@ void DrawSplitPreview(HWND dlg, const DRAWITEMSTRUCT& di) {
         snprintf(caption, sizeof caption, "%d players", players);
         RECT cr{bx, by + boxH + 1, bx + boxW, rc.bottom};
         SetTextColor(dc, GetSysColor(COLOR_BTNTEXT));
-        DrawTextA(dc, caption, -1, &cr, DT_CENTER | DT_TOP | DT_SINGLELINE);
+        DrawTextW(dc, lang::Wide(caption).c_str(), -1, &cr, DT_CENTER | DT_TOP | DT_SINGLELINE);
     }
     SelectObject(dc, oldFont);
 }
@@ -230,7 +256,7 @@ void MoveToEndOfTabOrder(HWND dlg, std::initializer_list<int> ids) {
 }
 
 void Build(HWND dlg) {
-    g_font = reinterpret_cast<HFONT>(SendMessageA(dlg, WM_GETFONT, 0, 0));
+    g_font = g_polishFont ? g_polishFont : reinterpret_cast<HFONT>(SendMessageA(dlg, WM_GETFONT, 0, 0));
 
     // Widen the dialog by one column and make it taller, keep it centred, and move the bottom row down / OK and
     // Cancel to the new bottom-right corner.
@@ -338,6 +364,7 @@ INT_PTR CALLBACK DetailProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     }
     INT_PTR result = g_gameProc(dlg, msg, wp, lp);
     if (msg == WM_INITDIALOG) {
+        TranslateControls(dlg);
         Build(dlg);
         launcherpad::Attach(dlg, launcherpad::Kind::DetailSettings, kColumnX + 6, 179 + kExtraH, kColumnW - 12, 29);
     }
@@ -352,11 +379,13 @@ INT_PTR CALLBACK MainProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     KeepAway(msg, lp);
     if (launcherpad::OnMessage(dlg, msg, wp, lp, &handled)) return handled;
     INT_PTR result = g_mainGameProc(dlg, msg, wp, lp);
+    if (msg == WM_INITDIALOG) TranslateControls(dlg);
     if (msg == WM_INITDIALOG) MoveToEndOfTabOrder(dlg, {IDOK, kIdSettingsButton, IDCANCEL});
     if (msg == WM_INITDIALOG) launcherpad::Attach(dlg, launcherpad::Kind::Launcher, 6, 226, 205, 14);
     // "+level <name>" (the editor's Play): press Play straight away
-    if (msg == WM_INITDIALOG && (features::QuickStartLevel() || features::DevBackground() || features::LocalTest() == 2))
-        PostMessageA(dlg, WM_COMMAND, MAKEWPARAM(testenv("DS_LAUNCHER") ? kIdSettingsButton : IDOK, BN_CLICKED), 0);
+    const char* test = testenv("DS_LAUNCHER");   // tests: 1 = the settings, 2 = stays on this window
+    if (msg == WM_INITDIALOG && !(test && *test == '2') && (features::QuickStartLevel() || features::DevBackground() || features::LocalTest() == 2))
+        PostMessageA(dlg, WM_COMMAND, MAKEWPARAM(test ? kIdSettingsButton : IDOK, BN_CLICKED), 0);
     return result;
 }
 

@@ -25,6 +25,7 @@
 
 #include "core/gamepad.h"
 #include "core/log.h"
+#include "features/translate.h"
 #include "core/patch.h"
 #include "core/settings.h"
 #include "features/features.h"
@@ -381,19 +382,19 @@ const char* GameLookup(void* table, uint32_t hash) {
 }
 
 const char* __fastcall Lookup(void* table, void* /*edx*/, uint32_t hash) {
-    if (const char* own = features::VersusText(hash)) return own;
-    if (const char* own = features::CampaignsText(hash)) return own;
-    if (const char* own = features::SavesText(hash)) return own;
-    if (const char* own = features::ScriptText(hash)) return own;
-    if (const char* own = features::ModsMenuText(hash)) return own;
-    if (const char* own = features::OnlineText(hash)) return own;
-    if (const char* own = features::CoopText(hash)) return own;
-    if (const char* own = stats::Text(hash)) return own;
-    if (const char* own = features::ControlsText(hash)) return own;
-    if (const char* own = features::CheatsText(hash)) return own;
-    if (const char* own = features::DeveloperText(hash)) return own;
-    if (const char* own = features::ModText(hash)) return own;
-    const char* text = GameLookup(table, hash);
+    if (const char* own = features::VersusText(hash)) return lang::Tr(own);
+    if (const char* own = features::CampaignsText(hash)) return lang::Tr(own);
+    if (const char* own = features::SavesText(hash)) return lang::Tr(own);
+    if (const char* own = features::ScriptText(hash)) return lang::Tr(own);
+    if (const char* own = features::ModsMenuText(hash)) return lang::Tr(own);
+    if (const char* own = features::OnlineText(hash)) return lang::Tr(own);
+    if (const char* own = features::CoopText(hash)) return lang::Tr(own);
+    if (const char* own = stats::Text(hash)) return lang::Tr(own);
+    if (const char* own = features::ControlsText(hash)) return lang::Tr(own);
+    if (const char* own = features::CheatsText(hash)) return lang::Tr(own);
+    if (const char* own = features::DeveloperText(hash)) return lang::Tr(own);
+    if (const char* own = features::ModText(hash)) return lang::Tr(own);
+    const char* text = lang::Fill(GameLookup(table, hash));
     if (!text) return text;
 #ifndef DS_DIST
     {
@@ -467,7 +468,7 @@ const char* features::ControlIconText(int player, uint32_t action) {
 
 const char* features::GameText(uint32_t hash) {
     void* table = *reinterpret_cast<void**>(0x60EDCC);
-    return table ? GameLookup(table, hash) : nullptr;
+    return table ? lang::Fill(GameLookup(table, hash)) : nullptr;
 }
 
 void features::OnFrameInput() {

@@ -38,6 +38,7 @@ extern "C" {
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/features.h"
+#include "features/translate.h"
 #include "features/framerec.h"
 #include "generated/standard_anims.h"
 
@@ -330,7 +331,7 @@ int LuaPopup(lua_State* L) {
     static std::string ring[16];
     static int next = 0;
     std::string& slot = ring[next++ % 16];
-    slot = luaL_checkstring(L, 1);
+    slot = lang::Tr(luaL_checkstring(L, 1));
     void* controller = *reinterpret_cast<void**>(0x63C98C);
     if (controller)
         reinterpret_cast<void(__thiscall*)(void*, const char*, int)>(0x4D33A0)(controller, slot.c_str(),

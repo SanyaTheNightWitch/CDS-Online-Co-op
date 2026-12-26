@@ -1,5 +1,7 @@
 # CDS Online Co-op
 
+**Read this in:** English · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Polski](README.pl.md)
+
 **Play the campaign of *Conflict: Desert Storm* (2002) online with a friend, each on your own PC or Steam Deck.**
 
 ![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
@@ -94,7 +96,8 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 
 **Languages**
 - The game in English, French, German, Spanish, Italian or Polish: Settings > Game language in the window that opens before the game.
-  They come from the game's own files. Speech in cutscenes, spoken objectives and the mod's own pages stay in English; Polish is text only
+  The game's texts and mission voices come from its own files. The pages this mod adds are translated too (by AI, not checked by native
+  speakers yet). Speech in cutscenes and spoken objectives stay in English; Polish is text only
 
 **Mini map**
 - The compass shows the level's map, where soldiers are looking, numbered objectives and the distance to the nearest one. **M** (controller:

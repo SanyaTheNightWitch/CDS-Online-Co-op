@@ -7,19 +7,22 @@
 
 #include <cstdio>
 #include <iterator>
+#include <string>
 
 #include "core/env.h"
 #include "core/log.h"
 #include "core/patch.h"
 #include "core/settings.h"
 #include "features/features.h"
+#include "generated/translations.h"
 
 namespace {
 constexpr uint32_t kSetText = 0x40BE60, kSetUniform = 0x40A320;
 constexpr uint8_t kSetTextCode[] = {0xA1, 0xCC, 0xED, 0x60, 0x00, 0xC7, 0x40, 0x44, 0x00, 0x00, 0x00, 0x00, 0xC3};
 constexpr uint8_t kSetUniformCode[] = {0x8B, 0x44, 0x24, 0x04, 0x8B, 0x0D, 0xCC, 0xED, 0x60, 0x00, 0xA3, 0x1C, 0xED, 0x60, 0x00};
-struct Language { const char* name; int text; };
-constexpr Language kLanguages[] = {{"English", 0}, {"French", 1}, {"German", 2}, {"Spanish", 3}, {"Italian", 4}, {"Polish (text only)", 7}};
+struct Language { const char* name; int text; const wchar_t* own; };
+constexpr Language kLanguages[] = {{"English", 0, L"English"}, {"French", 1, L"Fran\u00E7ais"}, {"German", 2, L"Deutsch"}, {"Spanish", 3, L"Espa\u00F1ol"},
+                                   {"Italian", 4, L"Italiano"}, {"Polish (text only)", 7, L"Polski (tylko teksty)"}};
 constexpr int kPolish = 7;   // no speech of its own
 
 int& TextLanguage() { return *reinterpret_cast<int*>(*reinterpret_cast<uint8_t**>(0x60EDCC) + 0x44); }
@@ -48,6 +51,16 @@ void __cdecl SetUniform(int uniform) {
                 if (auto* p = *reinterpret_cast<uint8_t**>(font))
                     if (auto* g = *reinterpret_cast<uint16_t**>(p + 0x20))
                         dslog::Write("Test: font %X glyphs: 01 %d, OE %d oe %d, D6 %d FC %d F3 %d, ? %d O %d", font, g[1], g[0x8C], g[0x9C], g[0xD6], g[0xFC], g[0xF3], g['?'], g['O']);
+            for (uint32_t font : {0x60EDB4, 0x60EDB8})   // letters of our own texts that the font lacks
+                if (auto* p = *reinterpret_cast<uint8_t**>(font))
+                    if (auto* g = *reinterpret_cast<uint16_t**>(p + 0x20)) {
+                        std::string none;
+                        for (const auto& row : gen::kTexts)
+                            for (int i = 0; i <= gen::kLanguages; ++i)
+                                for (auto* c = reinterpret_cast<const uint8_t*>(row[i]); *c; ++c)
+                                    if (*c != ' ' && g[*c] == g[1] && none.find(static_cast<char>(*c)) == none.npos) none += static_cast<char>(*c);
+                        dslog::Write("Test: font %X lacks %zu letters: %s", font, none.size(), none.c_str());
+                    }
         }
     }
 #endif
@@ -73,7 +86,7 @@ int __fastcall Narrow(void* self, void*, const wchar_t* text, char** out, int ow
 }
 }  // namespace
 
-const char* features::LanguageName(uint32_t i) { return i < std::size(kLanguages) ? kLanguages[i].name : nullptr; }
+const wchar_t* features::LanguageName(uint32_t i) { return i < std::size(kLanguages) ? kLanguages[i].own : nullptr; }
 
 void features::ApplyLanguage() {
     if (!patch::Matches(kSetText, kSetTextCode, sizeof kSetTextCode) || !patch::Matches(kSetUniform, kSetUniformCode, sizeof kSetUniformCode)) {

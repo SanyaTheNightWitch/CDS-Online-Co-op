@@ -63,6 +63,7 @@ add_library(dinput8 SHARED
     src/features/timing.cpp
     src/features/framecap.cpp
     src/features/language.cpp
+    src/features/translate.cpp
     src/features/launcher.cpp
     src/features/launcher_pad.cpp
     src/features/ingame_input.cpp

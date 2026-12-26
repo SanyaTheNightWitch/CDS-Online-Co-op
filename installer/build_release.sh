@@ -15,6 +15,22 @@ cp -r "$mods" "$t/p/Mods"; rm -f "$t/p/Mods/DesertStormFix-report.txt"
 { cat "$here/third-party.txt"; echo "----"; echo "DesertStormFix"; echo; cat "$psx/LICENSE"; echo; echo "----"; echo "PivotalModKit"; echo; cat "$kit/LICENSE"; echo; echo "----"; echo "Lua 5.4"; echo
   sed -n '/^\* Copyright (C)/,/^\* SOFTWARE OR/p' "$psx/third_party/lua/lua.h" | sed 's/^\* \?//'; } | sed 's/\r$//; s/$/\r/' > "$t/licences.txt"
 sed 's/\r$//; 2s/$/'"$note"'/; s/$/\r/' "$here/README-full.txt" > "$t/README.txt"
+lang="$here/../github/readme"; [ -d "$lang" ] || lang="$here/.."   # the short readmes in other languages, as plain text
+python - "$lang" "$t/$name" <<'PY'
+import re,sys
+for code,n in (('de','Deutsch'),('fr','Francais'),('es','Espanol'),('it','Italiano'),('pl','Polski')):
+    s=open(f'{sys.argv[1]}/README.{code}.md',encoding='utf-8').read()
+    s=re.sub(r'\[README\.md\]\(README\.md\) \S+ \[INSTRUCTIONS\.md\]\(INSTRUCTIONS\.md\)','README.txt',s).replace('[CREDITS.md](CREDITS.md)','licences.txt')
+    s=re.sub(r'\[([^\]]*)\]\([^)]*\)',r'\1',s).replace('**','').replace('`','')
+    s=re.sub(r'(?m)^\|(?:---\|)+\n','',s); s=re.sub(r'(?m)^\| (.*?) \| (.*?) \|$',lambda m:f'  {m[1]:<18} {m[2]}',s)
+    s=re.sub(r'(?<!\w)\*([^*\n]+)\*(?!\w)',r'\1',s); s=re.sub(r'(?m)^# (.*)$',lambda m:m[1]+'\n'+'='*len(m[1]),s); s=re.sub(r'(?m)^## (.*)$',lambda m:m[1].upper()+'\n'+'-'*len(m[1]),s)
+    import textwrap
+    out=[]
+    for l in s.split('\n'):
+        pre=re.match(r'(- |\d\. )?',l)[0]
+        out+=[l] if len(l)<=80 or l.startswith('  ') else textwrap.wrap(l,80,subsequent_indent=' '*len(pre),break_long_words=False,break_on_hyphens=False)
+    open(f'{sys.argv[2]}/README-{n}.txt','w',encoding='utf-8-sig',newline='\r\n').write('\n'.join(out))
+PY
 if [ -n "$STEAM_API" ]; then   # Valve's steam_api.dll out of the Steamworks SDK's redistributable_bin: for Steam invites; and the files for SteamOS
   cp "$STEAM_API" "$t/p/DesertStormMod/steam_api.dll"
   mkdir "$t/$name/steamos"; cp "$here/steamos/install.py" "$t/$name/steamos/"; cp "$here/steamos/"*.desktop "$t/$name/"

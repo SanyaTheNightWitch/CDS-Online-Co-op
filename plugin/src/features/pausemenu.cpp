@@ -428,8 +428,8 @@ void Draw() {
                 const float ry = top + i * itemH;
                 const bool chosen = i == g_objective;
                 Fill(listX, ry, listW, itemH * 0.92f, chosen ? kChosen : kPanel);
-                Text(font, g_objectives[i].title, listX + w * 0.02f, ry + itemH * 0.66f, chosen ? kWhite : kDim);
                 const char* state = g_objectives[i].done ? "COMPLETE" : "OPEN";
+                Text(font, overlay::Fit(font, g_objectives[i].title, listW - w * 0.06f - overlay::TextWidth(font, state)), listX + w * 0.02f, ry + itemH * 0.66f, chosen ? kWhite : kDim);
                 Text(font, state, listX + listW - w * 0.02f - overlay::TextWidth(font, state), ry + itemH * 0.66f, g_objectives[i].done ? 0xFF80C880 : kGold);
                 g_areas.push_back({i, listX, ry, listW, itemH * 0.92f});
             }
