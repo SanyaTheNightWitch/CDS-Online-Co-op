@@ -84,7 +84,7 @@ void Say(const char* text) {
 
 // ---- the lobby's packets ----
 constexpr uint32_t kMagic = 0x4C434431;
-constexpr uint32_t kVersion = 24;   // the release, 0.21 (2.14 = 214): each one only plays with itself; clean and debug versions of one do. build_release.sh checks it
+constexpr uint32_t kVersion = 26;   // the release, 0.21 (2.14 = 214): each one only plays with itself; clean and debug versions of one do. build_release.sh checks it
 enum Kind : uint8_t { Hello = 1, Welcome, Refuse, Start, Started, Bye };
 enum Reason : uint8_t { Full = 1, OtherVersion, OtherMods };
 #pragma pack(push, 1)
@@ -702,9 +702,11 @@ void __fastcall Draw(void* screen, void*) {
                        : g_page == Page::Join && g_steamLobby ? "THE HOST CHOOSES THE MISSION AND STARTS"
                        : g_page == Page::Join ? "INVITED THROUGH STEAM? JUST ACCEPT THERE. OR TYPE THE HOST'S ADDRESS OR PRESS CTRL+V, THEN CONNECT"
                                               : "INVITE: CHOOSE A STEAM FRIEND WITH LEFT AND RIGHT, THEN ENTER. THE ADDRESS IS ONLY NEEDED WITHOUT STEAM";
-    const int line = overlay::TextWidth(font, "M") * 2;
-    overlay::DrawLabel(font, help, (W - overlay::TextWidth(font, help)) / 2, static_cast<int>(H * 0.84f), 0xFFC8C8C8);
-    if (g_status[0]) overlay::DrawLabel(font, g_status, (W - overlay::TextWidth(font, g_status)) / 2, static_cast<int>(H * 0.84f) + line, 0xFFE0D878);
+    const int line = overlay::TextWidth(font, "M") * 2, step = line * 4 / 5;
+    const int more = static_cast<int>(overlay::Wrap(font, help, W * 0.96f).size() + (g_status[0] ? overlay::Wrap(font, g_status, W * 0.96f).size() : 1)) - 2;   // lines more than the two: upwards
+    int y = static_cast<int>(H * 0.84f) - std::max(0, more) * step;
+    y += (overlay::DrawCentred(font, help, W, y, step, 0xFFC8C8C8) - 1) * step + line;
+    if (g_status[0]) overlay::DrawCentred(font, g_status, W, y, step, 0xFFE0D878);
 }
 
 void Build() {
@@ -727,10 +729,14 @@ void Panel(const char* text, float top, bool right = false) {
     const auto* r = Global<const uint8_t*>(0x63C924);
     if (!font || !r) return;
     const int w = *reinterpret_cast<const int*>(r + 0x40688), h = *reinterpret_cast<const int*>(r + 0x4068C);
-    const int tw = overlay::TextWidth(font, text);
-    const float box[1][4] = {{right ? w - tw - h * 0.10f : (w - tw - h * 0.06f) / 2, h * top, tw + h * 0.06f, h * 0.075f}};
+    const std::vector<std::string> lines = overlay::Wrap(font, text, w - h * 0.10f);
+    int tw = 0;
+    for (const std::string& l : lines) tw = std::max(tw, overlay::TextWidth(font, l.c_str()));
+    const float more = static_cast<float>(lines.size() - 1) * h * 0.05f;
+    const float box[1][4] = {{right ? w - tw - h * 0.10f : (w - tw - h * 0.06f) / 2, h * top, tw + h * 0.06f, h * 0.075f + more}};
     overlay::FillRects(box, 1, 0xC0000000);
-    overlay::DrawLabel(font, text, static_cast<int>(box[0][0] + h * 0.03f), static_cast<int>(h * (top + 0.05f)), 0xFFE0D878);
+    float y = h * (top + 0.05f);
+    for (const std::string& l : lines) overlay::DrawLabel(font, l.c_str(), static_cast<int>(right ? box[0][0] + h * 0.03f : (w - overlay::TextWidth(font, l.c_str())) / 2), static_cast<int>(y), 0xFFE0D878), y += h * 0.05f;
 }
 // The game draws nothing while it waits for the other PC (a Deck loads a level 20 s, a PC 2 s): without this it looks frozen.
 bool g_black = false;
@@ -781,6 +787,15 @@ void RunTest() {
     const uint32_t state = Global<uint32_t>(kFrontEndState);
     if (static int screen = 0; sscanf(v, "screen,%x", &screen) == 1) {   // tests: only shows that screen
         if (step == 0 && state == kStateMainMenu) SetState(screen), step = 1;
+        return;
+    }
+    if (int secs = 0, n = 0; sscanf(v, "tour,%d%n", &secs, &n) == 1) {   // "tour,<seconds>,47,40,...": one screen after the other
+        static const char* at = v + n;
+        static DWORD since = 0;
+        if (*at != ',' || GetTickCount() - since < static_cast<DWORD>(secs) * 1000) return;
+        char* end = nullptr;
+        SetState(strtoul(at + 1, &end, 16)), dslog::Write("Test: screen %.*s", static_cast<int>(end - at - 1), at + 1);
+        at = end, since = GetTickCount(), wait = 60;
         return;
     }
     if (!strcmp(v, "menu") || (step == 1 && !strcmp(v, "choose"))) return;

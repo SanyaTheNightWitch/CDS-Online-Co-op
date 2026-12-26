@@ -32,7 +32,9 @@ struct Item {
     uint32_t value;
     bool known;
 };
-Item g_items[] = {{"MusicVolume", kStateOptions, true, 0.0f, 1.0f}, {"FxVolume", kStateOptions, true, 0.0f, 1.0f},
+// The sound object's +0x18 is FX (it goes into every sound in the world, 0x55ED82; slider FX_VOL at 0x471B0A), +0x1C music. Until 0.25 the two
+// had each other's names here, so old choices are read under the wrong one (Load).
+Item g_items[] = {{"VolumeFx", kStateOptions, true, 0.0f, 1.0f}, {"VolumeMusic", kStateOptions, true, 0.0f, 1.0f},
                   {"MouseSpeedX", kStateMouse, true, 100.0f, 300.0f}, {"MouseSpeedY", kStateMouse, true, 100.0f, 300.0f}, {"MouseInvert", kStateMouse, false}};
 
 uint32_t* Where(int i) {
@@ -50,6 +52,9 @@ void Load() {
     if (done) return;
     done = true;
     for (Item& item : g_items) item.known = keep::Get(item.name, item.value) && Good(item, item.value);
+    static const char* const kOld[2] = {"MusicVolume", "FxVolume"};
+    for (int i = 0; i < 2; ++i)
+        if (Item& item = g_items[i]; !item.known) item.known = keep::Get(kOld[i], item.value) && Good(item, item.value);
 }
 void PutBack(const char* when) {
     Load();

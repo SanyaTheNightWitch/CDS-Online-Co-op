@@ -389,6 +389,14 @@ void CaptureAll(Input& in) {
 struct Late { double due; int size; Packet p; };
 std::vector<Late> g_late;
 int g_lag = 0, g_jitter = 0, g_loss = 0;
+bool Cut() {   // tests: DS_LINECUT="<from>,<to>": seconds after the start in which nothing gets through
+    static const char* const cut = testenv("DS_LINECUT");
+    static int from = 0, to = 0;
+    static const bool on = cut && sscanf(cut, "%d,%d", &from, &to) == 2;
+    static const uint64_t begun = GetTickCount64();
+    const int now = static_cast<int>((GetTickCount64() - begun) / 1000);
+    return on && now >= from && now < to;
+}
 uint32_t g_dice = 7, g_dropped = 0;
 double Ms() {
     LARGE_INTEGER t, f;
@@ -590,12 +598,13 @@ void net::Poll() {
     if (Ms() - sent > 20) sent = Ms(), Send();
 }
 void net::Put(const sockaddr_in& to, const void* p, int size) {
+    if (Cut()) return;
     if (steam::Is(to)) return steam::Send(to, p, size);
     sendto(sock, static_cast<const char*>(p), size, 0, reinterpret_cast<const sockaddr*>(&to), sizeof to);
 }
 int net::Get(void* p, int size, sockaddr_in& from) {
     static DWORD told = 0;                                  // (waiting for the other player draws no frames)
-    if (GetTickCount() - told > 50) told = GetTickCount(), steam::Frame();
+    if (steam::Ticks() - told > 50) told = steam::Ticks(), steam::Frame();
     if (const int n = steam::Receive(p, size, from)) return n;
     int fromSize = sizeof from;
     return recvfrom(sock, static_cast<char*>(p), size, 0, reinterpret_cast<sockaddr*>(&from), &fromSize);
@@ -1093,10 +1102,12 @@ void PauseTogether() {
     const double begun = Ms();
     double sent = 0;
     int rounds = 0;
+    bool quietLine = false;
     dslog::Write("Pause: frame %u, asked for by %s", g_tick, mine && theirs ? "both players" : mine ? "this player" : "the other player");
     g_pauseTick = g_tick, g_pauseOpen = mine != 0;
     stats::Save();
     quiet(1);
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);   // a PC that goes to sleep leaves the other one waiting
     pausemenu::Begin(mine);
     static const bool bot = testenv("DS_BOT") && features::ProbeTest();   // nobody there to close the menu
     for (double round = Ms();; round = Ms()) {
@@ -1112,11 +1123,17 @@ void PauseTogether() {
         reinterpret_cast<void(__cdecl*)()>(kInputRead)();
         g_pauseOpen = open && !(bot && ++rounds > 25);
         if (pausemenu::Left()) net::GoAlone("YOU LEFT - ESC OPENS THE MENU AGAIN", true);
-        if (!g_pauseOpen && !busy && (bot || pausemenu::Released())) break;
-        if (!g_alone && Ms() - std::max(g_lastHeard, begun) > 10000) net::GoAlone("NO ANSWER FROM THE OTHER PLAYER - YOU PLAY ON ALONE", true);
+        // A pause may last as long as it likes, whatever the line does meanwhile (until 0.25: 10 s of silence ended the game together). The
+        // menu says so when nothing comes from the other PC, and its LEAVE ends the waiting. RESUME waits for the other PC too: the game
+        // would go on for 10 s without it (asleep, say) and then end the game together.
+        const double silent = g_alone ? 0.0 : Ms() - std::max(g_lastHeard, begun);
+        if (!g_pauseOpen && !busy && silent < 1000 && (bot || pausemenu::Released())) break;
+        if (silent > 3000 != quietLine) quietLine = !quietLine, dslog::Write("Pause: %s", quietLine ? "nothing has come from the other PC for 3 s" : "the other PC is heard again");
+        pausemenu::NoAnswer(silent > 5000);
         while (Ms() - round < 15) net::Idle(3);   // some 60 pictures a second
     }
     quiet(0);
+    SetThreadExecutionState(ES_CONTINUOUS);
     reinterpret_cast<void(__thiscall*)(void*)>(0x538050)(reinterpret_cast<void*>(kSmoother));   // the mouse moved in the menu: not in the game
     g_pauseAfter = g_tick + kMostDelay + 1;   // what either player pressed before it began
     if (!g_alone) Send();
@@ -1189,7 +1206,7 @@ void FreePrisoners() {
 // Before each frame: send ours, wait for theirs.
 // The failsafe. The host sees the difference (its Receive) and names a frame the other PC can't have reached: one it still needs the
 // host's keys for. There both note their state, and the second game gets the host's. Whatever still goes apart later: again.
-constexpr const char* kSplit = "THE TWO GAMES NO LONGER MATCH - RESTART THE MISSION TOGETHER";
+constexpr const char* kSplit = "THE TWO GAMES NO LONGER MATCH - RESTART THE MISSION TOGETHER", *kMended = "THE TWO GAMES DIFFERED - BACK IN STEP";
 void KeepTogether() {
     static const bool off = testenv("DS_NOMEND") != nullptr && features::ProbeTest();
     if (g_mendAt && g_tick == g_mendAt) {
@@ -1203,8 +1220,13 @@ void KeepTogether() {
         if (g_me != 0 && !ok) net::notice = kSplit, net::noticeAt = GetTickCount64();
         static const bool again = testenv("DS_MENDAGAIN") && features::ProbeTest();   // tests: and once more after one frame
         if (again && ok && g_mends % 2) g_mendAt = g_tick + 1;
-        if (ok && g_mends == 1) net::notice = "THE TWO GAMES DIFFERED - BACK IN STEP", net::noticeAt = GetTickCount64();
+        if (g_me != 0 && ok && g_mends == 1) net::notice = kMended, net::noticeAt = GetTickCount64();
         return;
+    }
+    // The host has only noted its state: how it went, the other PC tells later.
+    if (const int news = g_me == 0 ? features::MendNews() : 0) {
+        dslog::Write("Mend: the other PC %s", news == 1 ? "is put right" : "can't be put right: its memory isn't laid out like this one's");
+        if (news == 2 || g_mends == 1) net::notice = news == 1 ? kMended : kSplit, net::noticeAt = GetTickCount64();
     }
     if (g_mends && g_tick > g_mendNext + 1800 && !g_drifted) g_mends = 0;
     static const int force = testenv("DS_MENDAT") && features::ProbeTest() ? atoi(testenv("DS_MENDAT")) : 0;   // tests: also without need

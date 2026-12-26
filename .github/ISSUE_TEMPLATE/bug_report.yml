@@ -62,7 +62,7 @@ body:
       label: Log
       description: |
         Drag `DesertStormFix.log` from the game's folder in here, for co-op from both PCs. If you started the game again since, use
-        `DesertStormFix-previous.log`. It can hold Steam names and network addresses, so look through it first.
+        `DesertStormFix-previous.log`. If the setup failed, add `CDS-setup-log.txt`, which it saves next to itself. The logs can hold Steam names and network addresses, so look through them first.
   - type: checkboxes
     id: checks
     attributes:

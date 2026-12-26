@@ -152,8 +152,12 @@ def install(d, here):
     exe = os.path.join(d, EXE)
     fresh = plain_exe(read(exe))
     if not fresh:
-        raise Problem('This is not the Steam version of DesertStorm.exe that the mod was made for, so nothing was changed.\n\n'
-                      'In Steam: right-click the game, Properties, Installed Files, Verify integrity. Then start this again.')
+        raise Problem('The setup does not know this version of DesertStorm.exe, so nothing was changed.\n\n'
+                      'The mod is for the Steam or GOG version and is not tested on others.\n'
+                      'On Steam: right-click the game, Properties, Installed Files, Verify integrity. Then start this again.\n'
+                      'On GOG: please send us the log named below, so that we can add your version.\n\n'
+                      'You do not need a separate German version to play in German: with the mod you can choose German, French, Spanish,\n'
+                      'Italian or Polish in the launcher\'s settings.')
     files, before = payload(here), installed(d)
     for f in files:                                 # whatever else is there under our names is put aside first
         p = os.path.join(d, f)
@@ -203,16 +207,50 @@ def tell(text, bad, quiet):
             return
 
 
+LOG = 'CDS-setup-log.txt'
+
+
+def report(d, here, removing, reason):
+    """What a failed attempt leaves for a bug report, without the user's name; returns where it is."""
+    out = ['CDS Online Co-op setup log (Steam Deck / Linux)', 'Tried to: %s the mod' % ('remove' if removing else 'install'), '', 'REASON', reason, '']
+    try:
+        with open('/etc/os-release', encoding='utf-8') as f:
+            out += ['System: ' + ''.join(x[12:].strip() for x in f if x.startswith('PRETTY_NAME=')).strip('"')]
+        out += ['Kernel: ' + os.uname().release, 'Language: ' + os.environ.get('LANG', '?')]
+    except (OSError, AttributeError):
+        pass
+    out += ['Python: ' + sys.version.split()[0], 'Folder: ' + (d or 'not found')]
+    try:
+        b = read(os.path.join(d, EXE))
+        out += ['%s: %s, %d bytes, SHA-256 %s%s' % (EXE, "Steam's" if plain_exe(b) else 'UNKNOWN', len(b), sha(b), ', CD version with SafeDisc' if b'BoG_ *90.0&!!' in b else '')]
+        out += ['Mod installed there: ' + ('yes' if installed(d) else 'no'), 'Free space: %d MB' % (shutil.disk_usage(d).free >> 20), '']
+        out += ['%10d  %s' % (os.path.getsize(os.path.join(d, f)), f) for f in sorted(os.listdir(d)) if not f.lower().endswith('.sav')]
+    except (OSError, TypeError) as x:
+        out += ['? (%s)' % x]
+    text, home = '\n'.join(out) + '\n', os.path.expanduser('~')
+    for name in {os.path.basename(home), os.environ.get('USER', '')} - {'', 'deck', 'root'}:
+        text = re.sub(r'(?<!\w)' + re.escape(name) + r'(?!\w)', '<name>', text)
+    for to in (os.path.dirname(here), home):
+        try:
+            with open(os.path.join(to, LOG), 'w', encoding='utf-8') as f:
+                f.write(text)
+            return os.path.join(to, LOG)
+        except OSError:
+            pass
+    return ''
+
+
 def main(a):
     here = os.path.dirname(os.path.abspath(__file__))
-    quiet = '--quiet' in a
+    quiet, d = '--quiet' in a, ''
     try:
         d = os.path.abspath(a[a.index('--dir') + 1]) if '--dir' in a else find_game()
         text, bad = remove(d) if '--remove' in a else install(d, here), False
-    except Problem as x:
-        text, bad = str(x), True
-    except (OSError, ValueError, zipfile.BadZipFile) as x:
-        text, bad = "It didn't work: %s" % x, True
+    except (Problem, OSError, ValueError, zipfile.BadZipFile) as x:
+        text, bad = str(x) if isinstance(x, Problem) else "It didn't work: %s" % x, True
+        log = report(d, here, '--remove' in a, text)
+        if log:
+            text += '\n\nTo report this, send the file %s. It says what went wrong and is here:\n%s' % (LOG, log)
     tell(text, bad, quiet)
     return int(bad)
 

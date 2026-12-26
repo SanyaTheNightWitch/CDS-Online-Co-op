@@ -47,24 +47,35 @@ struct Block { uint32_t at, size, number, place; bool own; uint32_t old = ~0u; b
 // What a PC keeps for its picture only: which textures it loads (detail textures, sky) depends on the graphics card as Direct3D describes
 // it, so a Deck has a few more blocks than a PC with dgVoodoo. Known by the source file the game notes for each block. They don't
 // come from the shared memory below (all other addresses stay the same on both) and stand behind all others in the row, not compared.
-bool Picture(const char* file, uint32_t line, uint32_t size, bool afterTexture) {
-    if (!file) return false;
+// The same goes for the language: each has its own number of recorded sentences and its own texts (mission 1: 34116 blocks in English, 33846 in
+// German), so two players with different languages could never be put right. (A German sentence that is streamed has no file name: it's the
+// block of 21 or 22 made right after the cache's own.)
+bool Unnamed(const char* file) { return !file || !*file || !strcmp(file, "??"); }
+enum After : uint8_t { kNothing, kTexture, kSoundCache };
+bool Picture(const char* file, uint32_t line, uint32_t size, After after) {
+    if (Unnamed(file)) return after == kSoundCache && (size == 0x21 || size == 0x22);
     auto is = [&](const char* name) {
         const size_t n = strlen(file), k = strlen(name);
         return n >= k && !_stricmp(file + n - k, name);
     };
-    return is("TextureManager.cpp") || is("Sky.cpp") || (is("Skin.cpp") && line == 768) || (afterTexture && size == 0x54 && is("ListTemp.h"));   // (a texture's own list)
+    return is("TextureManager.cpp") || is("Sky.cpp") || (is("Skin.cpp") && line == 768) || (after == kTexture && size == 0x54 && is("ListTemp.h")) ||   // (a texture's own list)
+           is("SoundCache.cpp") || is("SoundEvent.cpp") || is("SoundBank.cpp") || is("WaveDataSourcePsf.cpp") || is("WaveDataSourcePsfStream.cpp") || is("WaveDataSourceIMus.cpp") || is("Locale.cpp");
 }
-bool Texture(const char* file) { return file && strlen(file) >= 18 && !_stricmp(file + strlen(file) - 18, "TextureManager.cpp"); }
+After Before(const char* file, After after) {   // what the next block may belong to (a sentence's name is made by way of another block without a name)
+    if (after == kSoundCache && Unnamed(file)) return after;
+    const size_t n = file ? strlen(file) : 0;
+    return n >= 18 && !_stricmp(file + n - 18, "TextureManager.cpp") ? kTexture : n && (strstr(file, "SoundCache.cpp") || strstr(file, "WaveDataSource")) ? kSoundCache : kNothing;
+}
 struct State {
     uint32_t frame = 0, mark = 0;
     std::vector<Block> blocks;                              // in the order of their numbers
     std::vector<uint32_t> words, pages, groups;             // values (kAddress: place in the row); checksums
     std::vector<uint8_t> kinds;
 } g_now;
-enum Kind : uint8_t { kPlain, kAddress, kForeign, kOwn, kChanged = 4 };   // kOwn: belongs to the PC
+enum Kind : uint8_t { kPlain, kAddress, kForeign, kOwn, kChanged = 4, kNamed = 8 };   // kOwn: belongs to the PC; kForeign | kNamed: a texture, by its name's number
 bool Tests() { static const bool on = testenv("DS_MENDTELL") != nullptr && features::ProbeTest(); return on; }
 void Leave(uint8_t* kind, uint32_t n) { memset(kind, kOwn, n); }
+std::unordered_map<uint32_t, uint32_t> g_textures;          // name's number -> address
 std::vector<uint32_t> g_base, g_raw;                        // the level's beginning; this PC's own values as they are
 std::vector<Block> g_baseBlocks;
 uint32_t g_first = 0;                                       // number of the level's first block
@@ -151,10 +162,10 @@ void* __cdecl GameMalloc(uint32_t size) {
 }
 // The game's one place for new blocks (0x4B8763); its frame has the source file, the line and (ebx) the size asked for.
 void* __cdecl NewBlock(uint32_t size, uint32_t asked, const uint32_t* frame) {
-    static bool texture = false;
+    static After after = kNothing;
     const auto* file = reinterpret_cast<const char*>(frame[2]);
-    const bool picture = Picture(file, frame[3], asked, texture);
-    texture = Texture(file);
+    const bool picture = Picture(file, frame[3], asked, after);
+    after = Before(file, after);
     return picture ? reinterpret_cast<void*(__cdecl*)(uint32_t)>(0x568946)(size) : GameMalloc(size);
 }
 __declspec(naked) void NewBlockCall() {
@@ -223,12 +234,12 @@ std::vector<Block> Blocks() {
             all.push_back({*reinterpret_cast<uint32_t*>(u + 0xC), *reinterpret_cast<uint32_t*>(u + 4), *reinterpret_cast<uint32_t*>(u + 0x6C), reinterpret_cast<uint32_t>(u), false});
     for (const auto& [at, piece] : g_pieces) all.push_back({at, piece.size, piece.number, 0, false});
     std::sort(all.begin(), all.end(), [](const Block& a, const Block& b) { return a.number < b.number; });
-    bool texture = false;
+    After after = kNothing;
     for (Block& b : all) {
         const auto* u = reinterpret_cast<const uint8_t*>(b.place);   // the table's entry
         const char* file = u ? reinterpret_cast<const char*>(u + 0x10) : nullptr;
-        b.picture = b.own = Picture(file, u ? *reinterpret_cast<const uint32_t*>(u + 0x60) : 0, b.size, texture);
-        texture = Texture(file);
+        b.picture = b.own = Picture(file, u ? *reinterpret_cast<const uint32_t*>(u + 0x60) : 0, b.size, after);
+        after = Before(file, after);
     }
     std::stable_partition(all.begin(), all.end(), [](const Block& b) { return !b.picture; });
     uint32_t place = 0;
@@ -318,11 +329,21 @@ void Capture(uint32_t frame) {
     const uint32_t pages = behind == s.blocks.end() ? allPages : behind->place / kWords;   // the pages compared
     s.words.assign(allPages * kWords, 0), s.kinds.assign(allPages * kWords, kOwn), g_raw.assign(allPages * kWords, 0);
     s.mark = 2166136261u + (g_place >= 0);
+    g_textures.clear();
+    for (const Block& b : s.blocks)
+        if (b.picture && b.size == 0x54) g_textures.emplace(reinterpret_cast<const uint32_t*>(b.at)[1], b.at);   // (0x54: only textures among these)
     size_t old = 0;
     std::vector<uint32_t> foreign;                          // changed words that lead out of the game's memory
     std::unordered_map<uint32_t, uint32_t> stands;          // such addresses that have stood somewhere since the beginning: where
     std::unordered_map<uint32_t, uint32_t> standsHere;      // the same, among the particles
     const uint32_t world = *reinterpret_cast<uint32_t*>(0x63C948), clock = *reinterpret_cast<uint32_t*>(0x63C958), models = *reinterpret_cast<uint32_t*>(0x63CDF0), particles = *reinterpret_cast<uint32_t*>(0x5FE840);
+    // What waits to be drawn, by distance: places for lists (+1C, as many as +10), of which only those from +14 to +18 are emptied for each
+    // picture. With the other PC's +14 a list stayed behind and was drawn when its things were long gone: a crash up to seconds after a repair.
+    uint32_t drawn[3][2] = {};
+    if (const uint32_t list = world ? *reinterpret_cast<uint32_t*>(world + 0x1A6C) : 0, things = world ? *reinterpret_cast<uint32_t*>(world + 0x1A68) : 0; list && things) {
+        const auto *l = reinterpret_cast<const uint32_t*>(list), *t = reinterpret_cast<const uint32_t*>(things);
+        drawn[0][0] = list, drawn[0][1] = list + 0x2C, drawn[1][0] = l[7], drawn[1][1] = l[7] + l[4] * 4, drawn[2][0] = t[1], drawn[2][1] = t[2];
+    }
     for (Block& b : s.blocks) {
         if (!b.picture) s.mark = Mix(s.mark, b.size);
         while (old < g_baseBlocks.size() && (g_baseBlocks[old].picture != b.picture ? b.picture : g_baseBlocks[old].number < b.number)) ++old;
@@ -343,6 +364,7 @@ void Capture(uint32_t frame) {
             const bool same = before && before[i] == v && !full;
             if (v >= 0x10000 && map.used[v >> 16] && !(physics && !(v >= kPlaces[0] && v < kPlaces[1] + (96 << 20)))) {
                 if (const Block* t = map.Find(v); t && !t->picture) k = kAddress, to[i] = t->place * 4 + (v - t->at);
+                else if (t && t->size == 0x54 && t->at == v && !b.picture) k = kForeign | kNamed, to[i] = reinterpret_cast<const uint32_t*>(v)[1];
                 else if (v >= 0x400000 && !(v & 3) && b.number < kKarmaNumber) {   // (small, odd or the physics': a number that only looks like an address)
                     k = kForeign, to[i] = 0;
                     if (before && before[i] == v) (full ? standsHere : stands).emplace(v, b.place + i);
@@ -352,6 +374,8 @@ void Capture(uint32_t frame) {
             kind[i] = same ? k : k | kChanged;
         }
         if (b.own) Leave(kind, n);
+        for (const auto& own : drawn)
+            if (const uint32_t from = std::max(own[0], b.at), end = std::min(own[1], b.at + n * 4); from < end) Leave(kind + (from - b.at) / 4, (end - from) / 4);
         if (b.at == world) Leave(kind + 0x170 / 4, (0x420 - 0x170) / 4), Leave(kind + 0x544 / 4, 1), Leave(kind + 0x690 / 4, (0x910 - 0x690) / 4);   // the light as this PC's camera has it
         if (const bool all = models - b.at < 0x40; all || b.size == 0x214 || b.size == 0x2C8)   // a model's frame and distance when it was last drawn
             for (uint32_t i = all ? (models - b.at) / 4 : 0; i + 0x214 / 4 <= n; i += 0x214 / 4) Leave(kind + i + 0xCC / 4, 3), Leave(kind + i + 0x1C4 / 4, 1);
@@ -367,7 +391,8 @@ void Capture(uint32_t frame) {
         if (s.kinds[at] != (kForeign | kChanged)) continue;
         auto it = stands.find(g_raw[at]);
         const bool known = it != stands.end() || (it = standsHere.find(g_raw[at])) != standsHere.end();
-        if (known) s.words[at] = it->second;
+        if (known && it->second >= pages * kWords) s.kinds[at] = kOwn;   // stands only among the blocks not compared (a sound): no common name for it
+        else if (known) s.words[at] = it->second;
         else s.kinds[at] = kPlain | kChanged, s.words[at] = g_raw[at];   // nowhere else: a number after all
         if (static int told = 0; Tests() && (!known || !stands.count(g_raw[at])) && told++ < 300)
             if (auto b = std::upper_bound(s.blocks.begin(), s.blocks.end(), at, [](uint32_t p, const Block& x) { return p < x.place; }); b-- != s.blocks.begin())
@@ -396,6 +421,7 @@ std::vector<std::vector<uint8_t>> g_data;                   // per page in g_wan
 std::vector<uint32_t> g_slot;                               // page -> its place in g_data + 1
 uint32_t g_dataHere = 0;
 bool g_noMatch = false, g_done = false;
+int g_news = 0;                                             // the host's: how the last one went, 1 done, 2 not possible
 int g_noMatches = 0;                                        // in this level
 
 void Tell(Say say, uint32_t from, uint32_t count, const void* p, size_t size) {
@@ -409,9 +435,9 @@ void Tell(Say say, uint32_t from, uint32_t count, const void* p, size_t size) {
 void Answer(const Head& h, const uint8_t* p, size_t size) {   // the host's side
     const State& s = g_now;
     if (h.frame != s.frame) return;                         // not there yet: they ask again
-    if (h.say == Done) { g_done = true; return; }
+    if (h.say == Done) { if (!g_done) g_news = 1; g_done = true; return; }
     if (h.mark != s.mark) {
-        if (!g_done) ++g_noMatches;
+        if (!g_done) ++g_noMatches, g_news = 2;
         g_done = true;                                      // (nothing more will be asked: the next time has nobody to wait for)
         return Tell(NoMatch, 0, 0, nullptr, 0);
     }
@@ -499,6 +525,10 @@ uint32_t Apply(uint32_t& changedBlocks) {
                 put = mine;
             } else if (had && mine == put && (theirs & 3) != kForeign) {
                                                              // the same on both at the beginning: a number, whatever it looks like
+            } else if (theirs & kNamed) {
+                if (const auto it = g_textures.find(v); it != g_textures.end()) put = it->second;
+                else if (!g_raw[at] && !g_textures.empty()) put = g_textures.begin()->second;   // a texture this PC hasn't: any is better than none
+                else continue;
             } else if ((theirs & 3) == kForeign) {
                 if (!Beginning(v, put)) continue;
             } else if ((theirs & 3) == kAddress && !((v & 3) && (ours & 3) == kPlain)) {   // (odd, and ours is a number: so is theirs)
@@ -597,8 +627,9 @@ void features::MendPlace(bool on) {   // a level of an online game begins to loa
     g_place = last;
     dslog::Write("Mend: the level's memory is place %d, %u and %u blocks left there, most %u KB", last, static_cast<unsigned>(g_places[0].Blocks()), static_cast<unsigned>(g_places[1].Blocks()), std::max(g_places[0].Most(), g_places[1].Most()) >> 10);
 }
+int features::MendNews() { const int news = g_news; g_news = 0; return news; }
 bool features::MendHopeless() { return g_noMatches >= 3; }
-void features::MendLevelStart() { g_noMatches = 0, g_first = *reinterpret_cast<uint32_t*>(kNumber), g_now.frame = 0, g_baseBlocks.clear(); }
+void features::MendLevelStart() { g_noMatches = 0, g_news = 0, g_first = *reinterpret_cast<uint32_t*>(kNumber), g_now.frame = 0, g_baseBlocks.clear(); }
 void features::MendBegin() {   // the level's first frames, while the two are still the same
     const double t = Ms();
     g_baseBlocks = Blocks();

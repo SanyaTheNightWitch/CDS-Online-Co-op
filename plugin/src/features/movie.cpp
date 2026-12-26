@@ -271,9 +271,10 @@ int LuaOverlay(lua_State* L) {
     return 0;
 }
 
+// (Nothing over the loadout screen: the "F5 Trainer" lines lay over the soldiers' names. Only the picture, the script runs on.)
 int LuaBox(lua_State* L) {
     float W, H;
-    if (!ScreenSize(W, H)) return 0;
+    if (!ScreenSize(W, H) || features::CustomiseMine()) return 0;
     const float x0 = static_cast<float>(luaL_checknumber(L, 1)), y0 = static_cast<float>(luaL_checknumber(L, 2));
     const float x1 = static_cast<float>(luaL_checknumber(L, 3)), y1 = static_cast<float>(luaL_checknumber(L, 4));
     const float box[1][4] = {{W * 0.5f + x0 * H, y0 * H, (x1 - x0) * H, (y1 - y0) * H}};
@@ -289,7 +290,7 @@ int LuaLabel(lua_State* L) {
     float W, H;
     const char* text = luaL_checkstring(L, 1);
     void* font = LabelFont(L, 5);
-    if (!font || !ScreenSize(W, H)) return 0;
+    if (!font || !ScreenSize(W, H) || features::CustomiseMine()) return 0;
     overlay::DrawLabel(font, text, static_cast<int>(W * 0.5f + luaL_checknumber(L, 2) * H),
                        static_cast<int>(luaL_checknumber(L, 3) * H), static_cast<uint32_t>(luaL_checkinteger(L, 4)));
     return 0;

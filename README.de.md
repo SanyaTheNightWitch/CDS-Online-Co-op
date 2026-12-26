@@ -15,7 +15,7 @@ Das ist eine unfertige, inoffizielle Fan-Mod. Rechnen Sie mit Fehlern.
 Getestet wurde nur unter Windows 11 und auf einem Steam Deck. Im Online-Koop haben zwei Spieler bisher 5 von 15 Einsätzen zu Ende gespielt (1, 2, 3, 4 und 5A); die ganze Kampagne hat noch niemand durchgespielt. Der Stand jedes Einsatzes steht auf GitHub im [Fahrplan](ROADMAP.md) (auf Englisch). Die GOG-Version funktioniert bei einem Spieler, wir selbst haben sie nicht. **Andere Versionen des Spiels, zum Beispiel die deutsche CD von 2002, sind nicht getestet.** Erkennt das Setup Ihr Spiel nicht, sagt es das und ändert nichts. Für Deutsch brauchen Sie keine deutsche Version: Die Texte und die Stimmen in den Einsätzen stecken schon in der Steam-Version.
 
 ## Installieren
-Die Sprachauswahl gibt es ab Version 0.26 beta, einer Vorabversion („Pre-release“) unter [Releases](../../releases). Die dort mit „Latest“ markierte Version 0.24 hat sie noch nicht.
+Die Sprachauswahl gibt es ab Version 0.26 beta.
 
 **Windows**
 1. Die ZIP-Datei herunterladen und entpacken.

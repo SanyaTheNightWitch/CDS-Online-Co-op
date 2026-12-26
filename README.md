@@ -9,9 +9,7 @@
 ![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
 *The same moment on both screens: player 1 on the left, player 2 on the right. Taken with two copies of the game on one PC.*
 
-Version 0.24 beta. This is an unfinished, unofficial fan mod. Expect bugs.
-
-**Newer, to try out:** [0.26 beta](../../releases/tag/v0.26-beta), a pre-release with six languages and many co-op fixes. In co-op both players need the same version.
+Version 0.26 beta. This is an unfinished, unofficial fan mod. Expect bugs.
 
 The point of this mod is networked co-op, with **Steam invites**, over your **home network (LAN)** or by **IP address**. Every player has
 their own full screen, their own two soldiers and their own menus.
@@ -28,7 +26,7 @@ isn't the focus here. You are welcome to try it, but we haven't tested it with t
 |---|---|
 | Windows 11 | 5 of the 15 missions finished in online co-op |
 | Steam Deck (SteamOS) | The same 5 missions, together with a Windows PC |
-| GOG version of the game | Works for a player who used the mod with it. We don't have this version ourselves and haven't tried co-op on it yet. Steam invites may not work without the game on Steam; joining by address doesn't need Steam. If the setup doesn't accept your copy, it changes nothing: please [report it](#reporting-a-problem) |
+| GOG version of the game | Works for a player who used the mod with it. We don't have this version ourselves and haven't tried co-op on it yet. Steam invites may not work without the game on Steam; joining by address doesn't need Steam. If the setup doesn't accept your copy, it changes nothing: please [report it](#reporting-a-problem) with its log |
 | Other versions of the game, such as a separate German one (sold on CD in 2002) | Not tested. If the setup doesn't recognise your copy, it tells you and changes nothing |
 | Other Linux systems | Not tested yet, but you're very welcome to try! Sorry, we don't have the time to support them right now, but the source is open, so feel free to adapt it for your system |
 
@@ -40,7 +38,7 @@ the whole campaign through with this mod yet, so some missions may have problems
 The ready-made release is the recommended way; you don't have to build anything.
 
 **Windows**
-1. Download `CDS-Online-Co-op-0.24-beta.zip` from [Releases](../../releases) (marked "Latest") and unzip it.
+1. Download `CDS-Online-Co-op-0.26-beta.zip` from [Releases](../../releases) (marked "Latest") and unzip it.
 2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the Steam version by itself; for GOG, choose the game's folder with **Browse**. Windows may warn that the program
    isn't signed: **More info > Run anyway**. If your antivirus complains, see [Antivirus warnings](#antivirus-warnings).
 3. Start the game as usual.
@@ -99,6 +97,11 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 - Shared briefing, cutscenes, pause and objectives map; each player has their own menu, trainer and loadout
 - Both games are compared all the time and put back in step if they ever differ
 
+**Languages**
+- The game in English, French, German, Spanish, Italian or Polish: Settings > Game language in the window that opens before the game.
+  The game's texts and mission voices come from its own files. The pages this mod adds are translated too (by AI, not checked by native
+  speakers yet). Speech in cutscenes and spoken objectives stay in English; Polish is text only
+
 **Mini map**
 - The compass shows the level's map, where soldiers are looking, numbered objectives and the distance to the nearest one. **M** (controller:
   View + D-pad down) zooms it, and you can change the key
@@ -119,7 +122,9 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
   The host can pick any mission, so finished ones don't have to be played again.
 - Two players online, not more.
 - A player who drops out can't come back into a running mission. The other one can play on alone.
-- The full campaign hasn't been played through in co-op yet, so expect problems in some missions.
+- Going away for a while? Pause first (Esc, or Start on a controller). In a pause the game waits for the other player as long as it takes, also while
+  their Steam Deck is asleep. Without a pause, co-op ends after 10 seconds without a connection.
+- The full campaign hasn't been played through in co-op yet, so expect problems in some missions. See the [roadmap](ROADMAP.md).
 - Online co-op has the 15 campaign missions, not the boot camp. Versus is not online.
 - Local split-screen co-op and versus are not tested with this mod.
 - Both players need the same version of the mod.
@@ -139,6 +144,9 @@ More on the two-window test is in [INSTRUCTIONS.md](INSTRUCTIONS.md#12-advanced)
 ## Reporting a problem
 Open an issue with the mission, what happened, and `DesertStormFix.log` from the game folder (for co-op, from both PCs). The mod
 sends no reports by itself. The log can hold Steam names and network addresses, so look through it before you post it in public.
+
+**The setup fails?** It says why and saves `CDS-setup-log.txt` next to itself; add that file. It holds the reason, your Windows version and
+the list of files in the game's folder, without your Windows user name.
 
 **Low frame rate or stutter?** The log already notes single hitches. If it keeps happening, a frame recording helps a lot:
 1. In the mission, where it runs badly, press **Ctrl + F11**. A line with REC shows that it is recording.

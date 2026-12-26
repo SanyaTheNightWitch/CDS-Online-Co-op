@@ -63,6 +63,7 @@ void settings::Load() {
         Read(key, "DisplayMode", g_values.displayMode, 0, 2);
         Read(key, "SkipIntro", g_values.skipIntro);
         Read(key, "SkipCutscenes", g_values.skipCutscenes);
+        Read(key, "Language", g_values.language, 0, 5);
         Read(key, "Antialiasing", g_values.antialiasing, 0, 16);
         Read(key, "Anisotropy", g_values.anisotropy, 0, 16);
         Read(key, "MouseAcceleration", g_values.mouseAcceleration);
@@ -71,6 +72,7 @@ void settings::Load() {
         RegCloseKey(key);
     }
     if (const char* t = testenv("DS_SET")) sscanf(t, "%u,%u,%u", &g_values.fpsCap, &g_values.padDeadzone, &g_values.displayMode), g_values.discordPresence = false, g_values.skipIntro = true;   // tests
+    if (const char* t = testenv("DS_LANG")) g_values.language = std::clamp(atoi(t), 0, 5);
     const Values& v = g_values;
     dslog::Write("Settings: HudScaling=%d HudScalePercent=%u Controller=%d PadDeadzone=%u FpsCap=%u FpsCapToRefresh=%d "
                 "SplitScreenLayout=%u DiscordPresence=%d DisplayMode=%u SkipIntro=%d SkipCutscenes=%d "
@@ -91,7 +93,7 @@ bool settings::Save(const Values& v) {
               Put(key, "FpsCap", v.fpsCap) && Put(key, "FpsCapToRefresh", v.fpsCapToRefresh) &&
               Put(key, "SplitScreenLayout", v.splitScreenLayout) && Put(key, "DiscordPresence", v.discordPresence) &&
               Put(key, "DisplayMode", v.displayMode) && Put(key, "SkipIntro", v.skipIntro) &&
-              Put(key, "SkipCutscenes", v.skipCutscenes) && Put(key, "Antialiasing", v.antialiasing) &&
+              Put(key, "SkipCutscenes", v.skipCutscenes) && Put(key, "Language", v.language) && Put(key, "Antialiasing", v.antialiasing) &&
               Put(key, "Anisotropy", v.anisotropy) && Put(key, "MouseAcceleration", v.mouseAcceleration) &&
               Put(key, "VSync", v.vsync) && Put(key, "PerfOverlay", v.perfOverlay);
     RegCloseKey(key);

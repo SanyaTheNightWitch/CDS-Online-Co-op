@@ -137,9 +137,9 @@ bool g_relayed = false;
 void Line() {
     static DWORD at = 0;
     static int was = -1;
-    if (!g_other || GetTickCount() - at < 1000) return;
+    if (!g_other || steam::Ticks() - at < 1000) return;
     static int seconds = 0;
-    at = GetTickCount();
+    at = steam::Ticks();
     Identity who;
     who.id = g_other;
     uint8_t info[1024] = {}, now[512] = {};                         // SteamNetConnectionInfo_t (flags at 440), SteamNetConnectionRealTimeStatus_t
@@ -168,8 +168,8 @@ void Told(const Callback& c) {
         if (told++ < 40) dslog::Write("Steam: somebody wants to talk: %s", good ? "the other player" : "not in our lobby, refused");
     } else if (c.kind == kSessionFailed) {
         static DWORD at = 0;
-        if (at && GetTickCount() - at < 2000) return;
-        at = GetTickCount() | 1;
+        if (at && steam::Ticks() - at < 2000) return;
+        at = steam::Ticks() | 1;
         int reason = 0;
         if (c.size >= 312) memcpy(&reason, c.data + 180, 4);        // SteamNetConnectionInfo_t: m_eEndReason, m_szEndDebug
         dslog::Write("Steam: the connection to the other player failed (%d: %.127s)", reason, c.size >= 312 ? reinterpret_cast<const char*>(c.data + 184) : "");
@@ -196,8 +196,8 @@ bool steam::Start() {
     if (g_on) return true;
     if (features::LocalTest() == 2 || ((features::ProbeTest() || testenv("DS_LOBBY")) && !testenv("DS_STEAM"))) return false;   // tests, player 2's window on one PC
     static DWORD tried = 0;
-    if (tried && GetTickCount() - tried < 3000) return false;
-    tried = GetTickCount() | 1;
+    if (tried && steam::Ticks() - tried < 3000) return false;
+    tried = steam::Ticks() | 1;
     if (!Load()) return g_why = "STEAM'S FILE IS MISSING - INSTALL THE MOD AGAIN", false;
     if (!GetEnvironmentVariableA("SteamAppId", nullptr, 0)) SetEnvironmentVariableA("SteamAppId", kGame);   // (Steam sets it when it starts the game)
     char text[1024] = "";
@@ -223,6 +223,7 @@ bool steam::Start() {
     dslog::Write("Steam: connected%s, %s, overlay %s", g_accepted ? ", started by an invite" : "", api.ISteamUser_BLoggedOn(g_user) ? "signed in" : "OFFLINE", tools && api.ISteamUtils_IsOverlayEnabled(tools) ? "on" : "off");
     return true;
 }
+DWORD steam::Ticks() { return static_cast<DWORD>(GetTickCount64()); }
 void steam::Frame() {
     if (!g_on) return;
     api.ManualDispatch_RunFrame(g_pipe);

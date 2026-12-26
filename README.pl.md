@@ -15,7 +15,7 @@ To nieukończony, nieoficjalny mod fanowski. Spodziewaj się błędów.
 Mod sprawdzono tylko w Windows 11 i na Steam Decku. W kooperacji online dwóch graczy ukończyło dotąd 5 z 15 misji (1, 2, 3, 4 i 5A); nikt nie przeszedł z nim jeszcze całej kampanii. Stan każdej misji jest na GitHubie, w [planie prac](ROADMAP.md) (po angielsku). Wersja GOG działa u jednego gracza, sami jej nie mamy. **Innych wersji gry nie sprawdzano.** Jeśli instalator nie rozpozna gry, powie o tym i niczego nie zmieni. Polska wersja gry nie jest potrzebna: polskie teksty są już w plikach wersji Steam.
 
 ## Instalacja
-Wybór języka jest dostępny od wersji 0.26 beta, wersji wstępnej („Pre-release”) na stronie [Releases](../../releases). Wersja 0.24, oznaczona „Latest”, jeszcze go nie ma.
+Wybór języka jest dostępny od wersji 0.26 beta.
 
 **Windows**
 1. Pobierz plik ZIP i rozpakuj go.

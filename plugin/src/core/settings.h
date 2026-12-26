@@ -18,6 +18,7 @@ struct Values {
     uint32_t displayMode = 2;        // display::Mode: 0 fullscreen, 1 windowed, 2 borderless window
     bool skipIntro = false;          // no publisher / developer logo slideshow at start-up
     bool skipCutscenes = false;      // mission cutscenes end as soon as they start (Esc / pad skip them anyway)
+    uint32_t language = 0;           // texts and speech: 0 English, 1 French, 2 German, 3 Spanish, 4 Italian, 5 Polish (language.cpp)
     uint32_t antialiasing = 4;       // MSAA samples (0 = off; the highest supported count <= this is used)
     uint32_t anisotropy = 16;        // anisotropic filtering level for linear-filtered textures (0 = off)
     bool mouseAcceleration = false;  // the game's MOUSE OPTIONS -> ACCELERATION (its own default was on)

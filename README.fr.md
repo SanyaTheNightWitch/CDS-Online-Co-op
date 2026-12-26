@@ -15,7 +15,7 @@ C'est un mod de fans, non officiel et inachevé. Attendez-vous à des bugs.
 Le mod n'a été testé que sous Windows 11 et sur un Steam Deck. En coopération en ligne, deux joueurs ont terminé 5 des 15 missions jusqu'ici (1, 2, 3, 4 et 5A) ; personne n'a encore fini toute la campagne avec. L'état de chaque mission est sur GitHub, dans la [feuille de route](ROADMAP.md) (en anglais). La version GOG fonctionne chez un joueur, mais nous ne l'avons pas nous-mêmes. **Les autres versions du jeu ne sont pas testées.** Si l'installateur ne reconnaît pas votre jeu, il le dit et ne change rien. Pas besoin d'une version française : les textes et les voix des missions se trouvent déjà dans la version Steam.
 
 ## Installer
-Le choix de la langue existe à partir de la version 0.26 beta, une préversion (« Pre-release ») sous [Releases](../../releases). La version 0.24, marquée « Latest », ne l'a pas encore.
+Le choix de la langue existe à partir de la version 0.26 beta.
 
 **Windows**
 1. Téléchargez le fichier ZIP et décompressez-le.

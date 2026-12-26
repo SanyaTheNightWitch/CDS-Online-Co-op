@@ -15,7 +15,7 @@ Es un mod de aficionados, no oficial y sin terminar. Cuente con que haya errores
 Solo se ha probado en Windows 11 y en una Steam Deck. En el cooperativo en línea dos jugadores han terminado hasta ahora 5 de las 15 misiones (1, 2, 3, 4 y 5A); nadie ha terminado aún toda la campaña con él. El estado de cada misión está en GitHub, en la [hoja de ruta](ROADMAP.md) (en inglés). La versión de GOG le funciona a un jugador, pero nosotros no la tenemos. **Otras versiones del juego no están probadas.** Si el instalador no reconoce su copia, lo dice y no cambia nada. No hace falta una versión española: los textos y las voces de las misiones ya están en la versión de Steam.
 
 ## Instalar
-La elección de idioma existe desde la versión 0.26 beta, una versión preliminar («Pre-release») en [Releases](../../releases). La 0.24, marcada como «Latest», todavía no la tiene.
+La elección de idioma existe desde la versión 0.26 beta.
 
 **Windows**
 1. Descargue el archivo ZIP y descomprímalo.

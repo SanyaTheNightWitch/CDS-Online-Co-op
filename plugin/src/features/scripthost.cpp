@@ -38,6 +38,7 @@ extern "C" {
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/features.h"
+#include "features/translate.h"
 #include "features/framerec.h"
 #include "generated/standard_anims.h"
 
@@ -330,7 +331,7 @@ int LuaPopup(lua_State* L) {
     static std::string ring[16];
     static int next = 0;
     std::string& slot = ring[next++ % 16];
-    slot = luaL_checkstring(L, 1);
+    slot = lang::Tr(luaL_checkstring(L, 1));
     void* controller = *reinterpret_cast<void**>(0x63C98C);
     if (controller)
         reinterpret_cast<void(__thiscall*)(void*, const char*, int)>(0x4D33A0)(controller, slot.c_str(),
@@ -480,6 +481,14 @@ int LuaCallF(lua_State* L) {
     lua_pushnumber(L, CallSlot<float>(L, slot));
     return 1;
 }
+
+#ifndef DS_DIST
+int LuaDamage(lua_State* L) {   // tests: _damage(object's address, amount): as if a blast had hit it (0x4EA5CE)
+    const auto o = static_cast<uint32_t>(luaL_checkinteger(L, 1));
+    if (features::ProbeTest() && o) reinterpret_cast<int(__thiscall*)(uint32_t, float, uint32_t, uint32_t)>(*reinterpret_cast<uint32_t*>(*reinterpret_cast<uint32_t*>(o) + 0x10))(o, static_cast<float>(luaL_checknumber(L, 2)), 0u, 0u);
+    return 0;
+}
+#endif
 
 // game.set_level_bounds(min_x, min_y, min_z, max_x, max_y, max_z): API +0x54 (float[3]* min, float[3]* max).
 int LuaLevelBounds(lua_State* L) {
@@ -842,6 +851,10 @@ void OpenLibs(lua_State* L) {
         lua_setglobal(L, unsafe);
     }
     static const luaL_Reg game[] = {{"call", LuaCall},
+#ifndef DS_DIST
+                                     {"_damage", LuaDamage},
+#endif
+                                    
                                     {"callf", LuaCallF},
                                     {"set_level_bounds", LuaLevelBounds},
                                     {"read32", LuaRead<uint32_t>},

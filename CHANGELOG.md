@@ -19,7 +19,7 @@ Known
 - The two games can't always be put back in step: once they have made different things, say an enemy only one PC has, it isn't possible. The message says so; restart the mission together then
 
 ## Multi-language test (test version, made from 0.24 beta)
-A pre-release for trying out the languages; 0.24 stays the normal version. Both players need this version: it does not join 0.24.
+A test version for trying out the languages, since replaced by 0.26.
 
 New
 - Game language: English, French, German, Spanish, Italian or Polish. Choose it in the window that opens before the game: Settings > Game language. The Steam version is sold in English only, but the others were in its files all along; nothing extra is downloaded

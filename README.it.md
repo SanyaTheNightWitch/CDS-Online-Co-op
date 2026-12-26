@@ -15,7 +15,7 @@ Questa pagina è la versione breve in italiano. È stata tradotta da un'IA e nes
 La mod è stata provata solo su Windows 11 e su uno Steam Deck. In cooperativa online due giocatori hanno finito finora 5 delle 15 missioni (1, 2, 3, 4 e 5A); nessuno ha ancora finito tutta la campagna. Lo stato di ogni missione è su GitHub, nella [tabella di marcia](ROADMAP.md) (in inglese). La versione GOG funziona per un giocatore, ma noi non l'abbiamo. **Le altre versioni del gioco non sono state provate.** Se il programma di installazione non riconosce la tua copia, lo dice e non cambia niente. Non serve una versione italiana: i testi e le voci delle missioni sono già nella versione Steam.
 
 ## Installare
-La scelta della lingua c'è dalla versione 0.26 beta, una versione preliminare ("Pre-release") in [Releases](../../releases). La 0.24, con la scritta "Latest", non ce l'ha ancora.
+La scelta della lingua c'è dalla versione 0.26 beta.
 
 **Windows**
 1. Scarica il file ZIP ed estrailo.
