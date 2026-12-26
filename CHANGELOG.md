@@ -6,16 +6,22 @@ A pre-release for trying out the languages; 0.24 stays the normal version. Both 
 New
 - Game language: English, French, German, Spanish, Italian or Polish. Choose it in the window that opens before the game: Settings > Game language. The Steam version is sold in English only, but the others were in its files all along; nothing extra is downloaded
 - French, German, Spanish and Italian: menus, briefings, objectives, weapon names and the soldiers' voices in the missions
-- Polish: text only, as the game has no Polish voices. It is shown without its special letters (l for ł), which the game's font doesn't have, and some of it, such as the list of controls, was never translated
+- Polish: text only, as the game has no Polish voices. It is shown without its special letters (l for ł), which the game's font doesn't have
+- Everything this mod adds is translated too: main menu, online co-op, loadout and briefing, trainer, sandbox, controller, statistics, the co-op pause menu, all messages, and the window before the game. (The first upload of this test still had these in English)
+- Polish: about 110 texts the game itself had left in English, such as the list of controls and the graphics settings, are translated now
+- Readmes in French, German, Spanish, Italian and Polish, on GitHub and in the download
+- The mod's translations were made by AI and no native speaker has checked them yet. If something reads wrong, please tell us
 - In online co-op each player can use their own language
 - If the setup can't install or remove the mod, it says why and saves `CDS-setup-log.txt` next to itself. Send that file with your report. It lists the reason, your Windows version and the files in the game's folder, without your Windows user name. It stays on your PC unless you send it
 
 Still in English
 - The speech in cutscenes and spoken objectives: the Steam version has those sound files in English only
-- The pages this mod adds: online co-op, loadout, trainer
+- The setup program, the log files and the Discord status
 
 Fixed
 - Three French texts showed wrong letters, a mistake of the original game
+- The F5 / F6 / F7 hint at the start of a mission covered the soldiers' names on the loadout screen; it waits until the mission starts now
+- Long messages, such as the help on the online co-op page, go on in a second line instead of running off a narrow screen, and long objective names no longer run into OPEN in the co-op pause menu
 
 Changed
 - The setup recognises the old version on CD, which the mod isn't made for or tested on, and says what to do

@@ -1,5 +1,7 @@
 # CDS Online Co-op
 
+**Read this in:** English · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Polski](README.pl.md)
+
 **Play the campaign of *Conflict: Desert Storm* (2002) online with a friend, each on your own PC or Steam Deck.**
 
 ![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
