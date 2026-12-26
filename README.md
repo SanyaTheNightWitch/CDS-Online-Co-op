@@ -9,6 +9,8 @@
 
 Version 0.24 beta. This is an unfinished, unofficial fan mod. Expect bugs.
 
+**Newer, to try out:** [0.26 beta](../../releases/tag/v0.26-beta), a pre-release with six languages and many co-op fixes. In co-op both players need the same version.
+
 The point of this mod is networked co-op, with **Steam invites**, over your **home network (LAN)** or by **IP address**. Every player has
 their own full screen, their own two soldiers and their own menus.
 
@@ -22,14 +24,15 @@ isn't the focus here. You are welcome to try it, but we haven't tested it with t
 ### Tested on
 | System | State |
 |---|---|
-| Windows 11 | Played on a couple of missions, not the full game |
-| Steam Deck (SteamOS) | Played on a couple of missions, not the full game |
+| Windows 11 | 5 of the 15 missions finished in online co-op |
+| Steam Deck (SteamOS) | The same 5 missions, together with a Windows PC |
 | GOG version of the game | Works for a player who used the mod with it. We don't have this version ourselves and haven't tried co-op on it yet. Steam invites may not work without the game on Steam; joining by address doesn't need Steam. If the setup doesn't accept your copy, it changes nothing: please [report it](#reporting-a-problem) |
 | Other versions of the game, such as a separate German one (sold on CD in 2002) | Not tested. If the setup doesn't recognise your copy, it tells you and changes nothing |
 | Other Linux systems | Not tested yet, but you're very welcome to try! Sorry, we don't have the time to support them right now, but the source is open, so feel free to adapt it for your system |
 
-**How far testing has come:** people have only played a couple of missions in co-op so far. Nobody has played the whole campaign through
-with this mod yet, so some missions may have problems we don't know about. If you find one, please [report it](#reporting-a-problem).
+**How far testing has come:** two people have finished 5 of the 15 missions in online co-op so far (33 %): 1, 2, 3, 4 and 5A. Nobody has played
+the whole campaign through with this mod yet, so some missions may have problems we don't know about. If you find one, please
+[report it](#reporting-a-problem). The [roadmap](ROADMAP.md) shows every mission and what comes next.
 
 ## Install
 The ready-made release is the recommended way; you don't have to build anything.

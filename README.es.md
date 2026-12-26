@@ -10,10 +10,10 @@ Es un mod de aficionados, no oficial y sin terminar. Cuente con que haya errores
 - Su propia copia de Conflict: Desert Storm, la **versión de Steam o la de GOG**. No se incluye ningún archivo del juego.
 - Para el cooperativo, dos personas que tengan el juego y la misma versión del mod.
 
-Solo se ha probado en Windows 11 y en una Steam Deck, y solo en un par de misiones; nadie ha terminado aún toda la campaña con él. La versión de GOG le funciona a un jugador, pero nosotros no la tenemos. **Otras versiones del juego no están probadas.** Si el instalador no reconoce su copia, lo dice y no cambia nada. No hace falta una versión española: los textos y las voces de las misiones ya están en la versión de Steam.
+Solo se ha probado en Windows 11 y en una Steam Deck. En el cooperativo en línea dos jugadores han terminado hasta ahora 5 de las 15 misiones (1, 2, 3, 4 y 5A); nadie ha terminado aún toda la campaña con él. El estado de cada misión está en GitHub, en la [hoja de ruta](ROADMAP.md) (en inglés). La versión de GOG le funciona a un jugador, pero nosotros no la tenemos. **Otras versiones del juego no están probadas.** Si el instalador no reconoce su copia, lo dice y no cambia nada. No hace falta una versión española: los textos y las voces de las misiones ya están en la versión de Steam.
 
 ## Instalar
-De momento, la elección de idioma solo está en la versión de prueba «Multi-language test», en [Releases](../../releases). La versión normal es la marcada como «Latest».
+La elección de idioma existe desde la versión 0.26 beta, una versión preliminar («Pre-release») en [Releases](../../releases). La 0.24, marcada como «Latest», todavía no la tiene.
 
 **Windows**
 1. Descargue el archivo ZIP y descomprímalo.
@@ -58,6 +58,7 @@ Con mando: mantenga View (Share) y pulse la cruceta hacia arriba para abrir el t
 ## Conviene saber
 - En el cooperativo en línea **no se puede guardar**. El anfitrión puede elegir cualquier misión.
 - Dos jugadores en línea, no más. Quien se desconecta no puede volver a la misión en curso.
+- Antes de una pausa larga pulse Esc (Start): en pausa el juego espera al otro jugador todo el tiempo que haga falta, aunque su Steam Deck esté en reposo. Sin pausa, el cooperativo termina tras 10 segundos sin conexión.
 - La pantalla dividida y el modo versus no están probados con este mod.
 
 ## Avisar de un problema

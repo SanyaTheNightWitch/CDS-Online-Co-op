@@ -10,10 +10,10 @@ Das ist eine unfertige, inoffizielle Fan-Mod. Rechnen Sie mit Fehlern.
 - Ihr eigenes Conflict: Desert Storm, die **Steam- oder die GOG-Version**. Es sind keine Spieldateien enthalten.
 - Für den Koop zwei Personen, die beide das Spiel besitzen und dieselbe Version der Mod haben.
 
-Getestet wurde nur unter Windows 11 und auf einem Steam Deck, und nur in ein paar Einsätzen; die ganze Kampagne hat noch niemand durchgespielt. Die GOG-Version funktioniert bei einem Spieler, wir selbst haben sie nicht. **Andere Versionen des Spiels, zum Beispiel die deutsche CD von 2002, sind nicht getestet.** Erkennt das Setup Ihr Spiel nicht, sagt es das und ändert nichts. Für Deutsch brauchen Sie keine deutsche Version: Die Texte und die Stimmen in den Einsätzen stecken schon in der Steam-Version.
+Getestet wurde nur unter Windows 11 und auf einem Steam Deck. Im Online-Koop haben zwei Spieler bisher 5 von 15 Einsätzen zu Ende gespielt (1, 2, 3, 4 und 5A); die ganze Kampagne hat noch niemand durchgespielt. Der Stand jedes Einsatzes steht auf GitHub im [Fahrplan](ROADMAP.md) (auf Englisch). Die GOG-Version funktioniert bei einem Spieler, wir selbst haben sie nicht. **Andere Versionen des Spiels, zum Beispiel die deutsche CD von 2002, sind nicht getestet.** Erkennt das Setup Ihr Spiel nicht, sagt es das und ändert nichts. Für Deutsch brauchen Sie keine deutsche Version: Die Texte und die Stimmen in den Einsätzen stecken schon in der Steam-Version.
 
 ## Installieren
-Die Sprachauswahl gibt es bisher nur in der Testversion „Multi-language test“ unter [Releases](../../releases). Die normale Version ist dort mit „Latest“ markiert.
+Die Sprachauswahl gibt es ab Version 0.26 beta, einer Vorabversion („Pre-release“) unter [Releases](../../releases). Die dort mit „Latest“ markierte Version 0.24 hat sie noch nicht.
 
 **Windows**
 1. Die ZIP-Datei herunterladen und entpacken.
@@ -58,6 +58,7 @@ Mit dem Controller: View (Share) halten und Steuerkreuz nach oben öffnet den Tr
 ## Gut zu wissen
 - Im Online-Koop kann man **nicht speichern**. Der Host kann aber jeden Einsatz wählen.
 - Es spielen zwei Leute online, nicht mehr. Wer aus dem Spiel fällt, kann in den laufenden Einsatz nicht zurück.
+- Vor einer längeren Unterbrechung Esc (Start) drücken: In der Pause wartet das Spiel beliebig lange auf den anderen, auch wenn dessen Steam Deck schläft. Ohne Pause endet der Koop nach 10 Sekunden ohne Verbindung.
 - Geteilter Bildschirm und Versus sind mit dieser Mod nicht getestet.
 
 ## Ein Problem melden
