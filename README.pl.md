@@ -25,7 +25,7 @@ Wybór języka jest dostępny od wersji 0.26 beta, wersji wstępnej („Pre-rele
 **Steam Deck**
 1. Przytrzymaj przycisk zasilania, przejdź do pulpitu, pobierz ten sam plik ZIP i rozpakuj go.
 2. Kliknij dwa razy **Install on Steam Deck** w rozpakowanym folderze.
-3. Wróć do trybu gry i uruchom grę jak zwykle.
+3. Uruchom grę jak zwykle, w trybie gry albo w trybie pulpitu.
 
 ## Wybór języka
 Przed grą otwiera się małe okno. Naciśnij **Settings** i na dole po prawej, przy **Game language**, wybierz „Polski (tylko teksty)”. Gra i strony moda są wtedy po polsku. Głosy pozostają angielskie, bo gra nie ma polskich nagrań. Czcionka gry nie ma polskich liter, dlatego w grze widać na przykład „l” zamiast „ł”. Część tekstów, których gra nigdy nie przetłumaczyła, dodaliśmy sami. W kooperacji każdy może grać w swoim języku.

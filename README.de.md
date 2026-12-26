@@ -25,7 +25,7 @@ Die Sprachauswahl gibt es ab Version 0.26 beta, einer Vorabversion („Pre-relea
 **Steam Deck**
 1. Den Einschaltknopf gedrückt halten, zum Desktop wechseln, dieselbe ZIP-Datei herunterladen und entpacken.
 2. Im entpackten Ordner **Install on Steam Deck** doppelt anklicken.
-3. Zurück in den Gaming-Modus und das Spiel wie gewohnt starten.
+3. Das Spiel wie gewohnt starten, im Gaming-Modus oder im Desktop-Modus.
 
 ## Sprache einstellen
 Vor dem Spiel öffnet sich ein kleines Fenster. Dort auf **Settings** klicken und unten rechts bei **Game language** „Deutsch“ wählen. Danach sind das Spiel, die Seiten der Mod und die Stimmen in den Einsätzen deutsch. Englisch bleiben die Sprache in den Zwischensequenzen und die gesprochenen Ziele, weil die Steam-Version diese Tondateien nur auf Englisch hat. Im Koop kann jeder seine eigene Sprache nehmen.

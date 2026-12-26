@@ -48,7 +48,7 @@ The ready-made release is the recommended way; you don't have to build anything.
 **Steam Deck**
 1. Hold the power button, choose **Switch to Desktop**, download the same zip and extract it.
 2. Double-click **Install on Steam Deck** in the unpacked folder.
-3. Go back to Gaming Mode and start the game as usual.
+3. Start the game as usual. It works in Gaming Mode and in Desktop Mode.
 
 To remove the mod, run the setup again and press **Remove the mod**, or use **Remove from Steam Deck**. The game goes back to how it was,
 and your saved games are kept.

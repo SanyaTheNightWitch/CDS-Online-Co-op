@@ -25,7 +25,7 @@ Le choix de la langue existe à partir de la version 0.26 beta, une préversion 
 **Steam Deck**
 1. Maintenez le bouton d'alimentation, passez au bureau, téléchargez le même ZIP et décompressez-le.
 2. Double-cliquez sur **Install on Steam Deck** dans le dossier.
-3. Revenez au mode Jeu et lancez le jeu comme d'habitude.
+3. Lancez le jeu comme d'habitude, en mode Jeu ou en mode Bureau.
 
 ## Choisir la langue
 Une petite fenêtre s'ouvre avant le jeu. Cliquez sur **Settings**, puis choisissez « Français » en bas à droite, à la ligne **Game language**. Le jeu, les pages du mod et les voix des missions sont alors en français. Les dialogues des cinématiques et les objectifs parlés restent en anglais, car la version Steam n'a ces sons qu'en anglais. En coopération, chacun peut garder sa langue.

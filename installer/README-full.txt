@@ -53,7 +53,8 @@ On a Steam Deck (SteamOS)
 2. Unpack the download: right-click it > Extract.
 3. In the unpacked folder double-click "Install on Steam Deck". If the Deck
    asks, choose Execute or Continue. A window says when it is done.
-4. Go back to Gaming Mode and start the game from Steam as usual.
+4. Start the game from Steam as usual. It works in Gaming Mode and in
+   Desktop Mode.
 There is nothing to set in Steam. If the menu says STEAM IS OUT OF DATE: the
 game's page > gear > Properties > Compatibility > force Proton Experimental.
 If the double-click does nothing: open Konsole in that folder and type
