@@ -1277,7 +1277,8 @@ void features::NetLevelStart(const char* level) {
     g_levelPlayers = g_me >= 0 && !g_alone ? g_players : 1;
     if (g_me < 0) return;
     ForgetSpeakers();
-    ++g_epoch, g_level = 2166136261u;
+    if (!++g_epoch) ++g_epoch;   // zero means no running level in the tape protocol
+    g_level = 2166136261u;
     g_admit = g_letIn = -1, g_catch = g_catchNext, g_catchNext = false, g_liveFrom = 0, g_fed = 1;
     memset(g_seatAt, 0, sizeof g_seatAt), memset(g_marks, 0, sizeof g_marks), memset(g_fedLast, 0, sizeof g_fedLast);
     for (const char* c = level; *c; ++c) g_level = (g_level ^ static_cast<uint8_t>(tolower(*c))) * 16777619u;

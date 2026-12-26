@@ -106,11 +106,15 @@ double g_askedAt = 0, g_heardAt = 0;
 sockaddr_in g_host{};
 uint32_t Here() { return g_whole * kPiece + (g_whole < g_parts.size() ? g_parts[g_whole] : 0); }
 void Take(const Piece& p) {
+    if (p.epoch && g_wanted && p.epoch != g_wanted) {
+        // Serial arithmetic: a delayed piece from before the current level is harmless.
+        if (static_cast<uint8_t>(p.epoch - g_wanted) < 128) g_other = true;
+        return;
+    }
     g_heardAt = Ms(), g_hostFrames = p.frames, g_total = p.total;
     g_nothing = !p.epoch;
     if (!p.epoch) return;
     if (!g_wanted) g_wanted = p.epoch;
-    if (p.epoch != g_wanted) { g_other = true; return; }
     if (p.index == ~0u || !p.size || p.size > kPiece || p.index < g_whole || p.index >= g_whole + kWindow) return;
     if (g_parts.size() <= p.index) g_parts.resize(p.index + 1), g_got.resize((p.index + 1) * static_cast<size_t>(kPiece));
     if (p.size <= g_parts[p.index]) return;

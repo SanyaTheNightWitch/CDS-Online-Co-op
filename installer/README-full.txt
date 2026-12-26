@@ -1,5 +1,5 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.3.0 test. Up to four players. Unfinished. Unofficial fan mod.
+Version 0.3.1 test. Up to four players. Unfinished. Unofficial fan mod.
 =====================================================================
 
 THIS IS A TEST VERSION
@@ -9,10 +9,17 @@ several copies of the game on one PC, where all games stayed the same. Nobody
 has played it on real PCs over the internet yet: that is what this test is for.
 Expect problems, and please tell us about them (part 9).
 
-- Everybody who plays together needs this same version. It doesn't join 0.26 or
-  any other version.
+- Everybody who plays together needs this same version. It doesn't join 0.3.0,
+  0.26 or any other version.
 - It takes the place of the version you have. Your settings and saved games stay.
 - Back to the normal version: run the setup of 0.26 again.
+
+NEW IN 0.3.1
+- YOUR ADDRESS on the host's settings page now shows every address of the PC,
+  not just one. Left and right choose, Enter copies it. This helps when a VPN
+  program is running and the home network's address was missing.
+- Joining a running game is more robust: a late packet from the mission before
+  no longer stops the catch-up.
 
 NEW IN 0.3.0
 - Up to four players online, by Steam invite, by address, or both mixed.

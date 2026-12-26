@@ -1,4 +1,4 @@
-# CDS Online Co-op: four-player test, version 0.3.0
+# CDS Online Co-op: four-player test, version 0.3.1
 
 **Play the campaign of *Conflict: Desert Storm* (2002) online with up to three friends. Friends can also join while you are already playing.**
 
@@ -30,7 +30,7 @@ Everything from the normal version is still in: vehicles, mouse-aimed tanks, san
 You need your own copy of the game, the **Steam or GOG version**. No game files are included here.
 
 **Windows**
-1. Download `CDS-Online-Co-op-0.3.0-test.zip` from [its release page](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/releases/tag/v0.3.0-test) and unzip it.
+1. Download `CDS-Online-Co-op-0.3.1-test.zip` from [its release page](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/releases/tag/v0.3.1-test) and unzip it.
 2. Close the game, run `DesertStormModSetup.exe` and press **Install** (or **Update / repair** if you already have the mod).
 3. Start the game as usual.
 
@@ -42,7 +42,7 @@ Windows may warn that the program isn't signed: **More info > Run anyway**. Only
 3. Start the game as usual.
 
 **Good to know before you install**
-- **Everybody who plays together needs this same version.** It doesn't connect to 0.26 or any other version.
+- **Everybody who plays together needs this same version.** It doesn't connect to 0.3.0, 0.26 or any other version.
 - It takes the place of the version you have now. Your saved games and settings stay.
 - **Back to the normal version:** download [0.26](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/releases), run its setup and press **Update / repair**.
 - **Remove the mod completely:** run the setup again and press **Remove the mod**.
@@ -72,9 +72,9 @@ One player is the **host**. The others connect to the host's PC.
 | Over the internet **without a VPN program** | The host's public IP address: the host searches the web for **"what is my IP"**. The host also has to forward **UDP port 41700** in the router. Some internet providers don't allow that; use a VPN program then |
 | In the **same home**, on the same network | The one the game shows: **HOST A GAME**, open the row **GAME**, look at **YOUR ADDRESS** |
 
-- **YOUR ADDRESS** in the game is never the public one, so it only helps at home or with a VPN program. If a VPN program is running, the game may show
-  that program's address instead of the home one. At home, use the one from Windows then: Settings > Network & internet > your Wi-Fi or Ethernet >
-  **IPv4 address**.
+- **YOUR ADDRESS** in the game is never the public one, so it only helps at home or with a VPN program. It now shows every address of the PC:
+  left and right choose, Enter copies. If a VPN program is running, the game may show that program's address first; choose the home one with left
+  and right. At home, you can also use the one from Windows: Settings > Network & internet > your Wi-Fi or Ethernet > **IPv4 address**.
 - If Windows asks about the firewall, allow the game.
 - Only give your address to people you trust.
 
@@ -184,7 +184,7 @@ Whatever you try helps, and "it just worked" is worth telling us too.
 7. A Steam Deck together with Windows PCs
 
 ## Tell us about problems
-Open an [issue](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/issues) and say it is about **0.3.0 test**. This helps us most:
+Open an [issue](https://github.com/SanyaTheNightWitch/CDS-Online-Co-op/issues) and say it is about **0.3.1 test**. This helps us most:
 
 - Which mission, how many players, and who was the host
 - What happened, and what you did just before

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(DesertStormFix VERSION 3.0.0 LANGUAGES C CXX RC)
+project(DesertStormFix VERSION 3.0.1 LANGUAGES C CXX RC)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "DesertStorm.exe is 32-bit: configure with -A Win32 (use the CMake presets).")
@@ -17,7 +17,7 @@ option(DS_DIST "Build the release package (no diagnostics)" OFF)
 option(DS_CLEAN "Clean version: no test hooks, no DEVELOPER page, no TEST ON THIS PC" OFF)
 # With DS_CLEAN, for automatic tests only: the clean version, but steerable by the DS_... variables and able to run hidden. Not for a release.
 option(DS_CLEANTEST "Clean version that tests can steer" OFF)
-set(DS_MOD_VERSION "4-player test")
+set(DS_MOD_VERSION "0.3.1")
 
 # Lua 5.4.7 (MIT, third_party/lua): mission scripts (src/features/scripthost.cpp). Library sources only.
 file(GLOB LUA_SOURCES CONFIGURE_DEPENDS third_party/lua/*.c)

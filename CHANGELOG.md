@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.1 test (26 December 2026)
+Made from 0.3.0 test. Everybody who plays together needs this version; it doesn't connect to 0.3.0 or older ones.
+
+Fixed
+- **YOUR ADDRESS** on the host's settings page now shows every address of the PC, not just one. Left and right choose, Enter copies it. This helps when a VPN program is running and the home network's address was missing
+- Joining a running game is more robust: a late packet from the mission before no longer stops the catch-up
+
 ## 0.3.0 test (26 December 2026)
 Made from 0.26 beta. Everybody who plays together needs this version; it doesn't connect to 0.26 or older ones.
 

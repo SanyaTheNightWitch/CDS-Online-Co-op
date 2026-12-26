@@ -62,7 +62,9 @@ constexpr int kDistances[] = {0, 40, 80, 160};
 
 std::vector<features::CampaignLevel> g_levels;
 int g_mission = 0, g_difficulty = 1, g_port = kPort;   // (g_port: test runs only change it)
-std::string g_address, g_ownAddresses;   // typed on the join page; this PC's, shown to the host
+std::string g_address;
+std::vector<std::string> g_ownAddresses;
+size_t g_addressIndex = 0;
 std::string g_name;                   // typed; empty: the one Steam has
 char g_status[128] = "";
 std::vector<steam::Friend> g_friends; // to invite
@@ -104,7 +106,7 @@ void Say(const char* text) {
 
 // ---- the lobby's packets ----
 constexpr uint32_t kMagic = 0x4C344431;   // the four-player test's own: the main mod's packets are not even looked at
-constexpr uint32_t kVersion = 300;  // 0.3.0: 10000 * major + 100 * minor + patch; each one only plays with itself; clean and debug versions of one do
+constexpr uint32_t kVersion = 301;  // 0.3.1: 10000 * major + 100 * minor + patch; each one only plays with itself; clean and debug versions of one do
 enum Kind : uint8_t { Hello = 1, Welcome, Refuse, Start, Started, Bye };
 enum Reason : uint8_t { Full = 1, OtherVersion, OtherMods, Removed, Closed };
 #pragma pack(push, 1)
@@ -353,7 +355,7 @@ uint64_t Checksum() {
 }
 
 // This PC's IPv4 addresses, for the other player to type.
-std::string OwnAddresses() {
+std::vector<std::string> OwnAddresses() {
     ULONG size = 32768;
     std::vector<uint8_t> buffer(size);
     auto* a = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
@@ -364,20 +366,18 @@ std::string OwnAddresses() {
         a = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
         r = GetAdaptersAddresses(AF_INET, flags, nullptr, a, &size);
     }
-    if (r != NO_ERROR) return "?";
-    std::string lan, vpn;   // with a gateway: the home network; without one: VPN tools (and virtual machines' networks)
+    if (r != NO_ERROR) return {};
+    std::vector<std::string> addresses;
     for (; a; a = a->Next) {
         if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
         for (auto* u = a->FirstUnicastAddress; u; u = u->Next) {
             char text[32] = "";
-            inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(u->Address.lpSockaddr)->sin_addr, text, sizeof text);
+            if (!inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(u->Address.lpSockaddr)->sin_addr, text, sizeof text)) continue;
             if (strncmp(text, "169.254.", 8) == 0) continue;
-            std::string& list = a->FirstGatewayAddress ? lan : vpn;
-            if (list.empty()) list = text;
+            if (std::find(addresses.begin(), addresses.end(), text) == addresses.end()) addresses.emplace_back(text);
         }
     }
-    if (lan.empty()) return vpn.empty() ? "NO NETWORK" : vpn;
-    return vpn.empty() ? lan : lan + " / " + vpn;
+    return addresses;
 }
 
 void LoadAddress() {
@@ -416,7 +416,7 @@ void Leave() {
 void Host() {
     g_levels = features::CampaignLevels();
     g_mission = std::clamp(g_mission, 0, std::max(0, static_cast<int>(g_levels.size()) - 1));
-    g_mods = Checksum(), g_ownAddresses = OwnAddresses();
+    g_mods = Checksum(), g_ownAddresses = OwnAddresses(), g_addressIndex = 0;
     g_page = Page::Host, g_session = Random(), g_guest = 0, g_linked = g_starting = g_ready = false, g_guests.clear();
     g_sub = Sub::Players, g_about = 0, g_invited.clear(), g_removed.clear(), g_removedAccounts.clear();
     if (g_levels.empty()) return Say("NO CAMPAIGN MOD IS SWITCHED ON (MAIN MENU, MODS)");
@@ -978,7 +978,10 @@ int __fastcall Update(void* screen, void*) {
             int d = 0;
             while (kDistances[d] != g_distance) ++d;
             g_distance = kDistances[(d + (picked == Distance ? 1 : step) + 4) % 4];
-        } else if (picked == Address) Copy(g_ownAddresses.substr(0, g_ownAddresses.find(' '))), Say("ADDRESS COPIED");
+        } else if (!g_ownAddresses.empty()) {
+            if (on == Address && step) g_addressIndex = (g_addressIndex + (step < 0 ? g_ownAddresses.size() - 1 : 1)) % g_ownAddresses.size();
+            if (picked == Address) Copy(g_ownAddresses[g_addressIndex]), Say("ADDRESS COPIED");
+        }
         if (picked == Go) {
             static DWORD asked = 0;
             const bool ready = g_local || std::all_of(g_guests.begin(), g_guests.end(), [](const Guest& g) { return g.ready; });
@@ -1465,7 +1468,11 @@ const char* features::OnlineText(uint32_t hash) {
         return out;
     }
     if (g_page == Page::Join && row == Go) return g_guest ? "CONNECTING ..." : "CONNECT";
-    if (row == Address) snprintf(out, sizeof rows[i], "YOUR ADDRESS:  %s", g_ownAddresses.c_str());
+    if (row == Address) {
+        const char* address = g_ownAddresses.empty() ? "NO NETWORK" : g_ownAddresses[g_addressIndex].c_str();
+        if (g_ownAddresses.size() > 1) snprintf(out, sizeof rows[i], "YOUR ADDRESS:  < %s >  (%u/%u)", address, static_cast<unsigned>(g_addressIndex + 1), static_cast<unsigned>(g_ownAddresses.size()));
+        else snprintf(out, sizeof rows[i], "YOUR ADDRESS:  %s", address);
+    }
     if (row == Back) return "BACK";
     if (row == Go) return "START THE GAME";
     return out;
