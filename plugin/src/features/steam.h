@@ -17,7 +17,7 @@ DWORD Ticks();                        // ms of the PC's own clock: in an online 
 void Frame();                         // what Steam has to tell
 struct Friend { uint64_t id; std::string name; bool here; };   // here: has this game open
 std::vector<Friend> Friends();        // those who are online
-void Host();                          // a lobby friends can be invited to
+void Host();                          // a lobby for four that friends can be invited to
 bool CanInvite();                     // it is there
 bool Invite(uint64_t id);
 uint64_t Accepted();                  // the lobby of an invite the player has accepted, once; 0 = none
@@ -25,8 +25,9 @@ void Join(uint64_t lobby);
 enum class Joining { No, Yes, Done, Failed };
 Joining State();                      // Done: peer is the host
 sockaddr_in HostOfLobby();
-std::string HostName();               // the other player's, also for the host
-bool Relayed();                       // packets go by way of Steam's relays
+std::string OwnName();                // this account's, in the menu's letters; "" without Steam
+std::string NameOf(const sockaddr_in& player);
+bool Relayed(const sockaddr_in& player);   // packets go by way of Steam's relays
 void Leave();
 void Send(const sockaddr_in& to, const void* p, int size);
 int Receive(void* p, int size, sockaddr_in& from);   // 0 = nothing

@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -143,6 +144,11 @@ void OnFrameCustomise();
 void CustomiseStep();              // online, from the game's frame
 constexpr int kKitText = 160;      // online: a soldier's uniform and kit as text ("uniform;face;main;sidearm;launcher;grenades")
 void OwnKits(char (&kits)[4][kKitText]);
+struct LevelCarry { char kits[4][kKitText], carried[4][kKitText], from[32]; int32_t team, newGame; float hour; int32_t ruled, ticks; };   // what our own code carries into a level
+void LevelCarryNow(LevelCarry& c);
+void LevelCarryBack(const LevelCarry& c);
+void TimeCarry(float& hour, int32_t& ruled, bool put);   // timeofday.cpp: the hour the last level ended at
+void CloseLoadout(int player);        // online: he is gone
 void UseKits(const char (&kits)[4][kKitText], int team);   // the session's, for both PCs; team 0 SAS, 1 US
 void ReadScreen(uint16_t& keys, uint16_t& spot);   // this PC's player on the open loadout screen, to be sent
 bool NetScreen(int player, uint16_t& keys, uint16_t& spot);
@@ -261,9 +267,10 @@ bool MendHopeless();   // the two PCs' memory isn't alike in this level: no use 
 int MendNews();        // the host's, once: 1 = the other PC is put right, 2 = it can't be
 bool Mend(uint32_t frame);
 bool IsMendPacket(const void* packet, int size);
-void MendPacket(const void* packet, int size);
+void MendSurvey(uint32_t frame);
+void MendPacket(int from, const void* packet, int size);
 constexpr int kTankSettings = 8;
-void TankPercents(int player, int* percent);           // turret.cpp: the settings of player 0 or 1 (offline 0)
+void TankPercents(int player, int* percent);           // turret.cpp: the settings of player 0 to 3 (offline 0)
 void SetTankPercents(int player, const int* percent);  // for now, not remembered
 uint32_t CheatBits();
 void SetCheatBits(uint32_t bits);
@@ -280,26 +287,32 @@ uint32_t ProbeTick();
 void ApplyNet();
 struct Online {        // for the F11 display (netlobby.cpp)
     bool open = false, here = false, playing = false, alone = false;   // here: the other player
-    int me = 0, delay = 0;             // 0 = the host; frames
+    int me = 0, delay = 0, players = 1, count = 1;   // 0 = the host; frames; seats, and how many of them are taken
     double ping = -1;                  // ms, < 0 = unknown
     const char* way = "";
-    std::string name;                  // the other player's, never for the log
+    std::string names[4];              // never for the log
 };
 Online OnlineNow();
-int NetMe();   // online: 0 the host, 1 the other one
+std::string InviteRow(int step, bool send);   // the host in a running game others may join: the pause menu's row for a Steam friend; "" = none
+int NetMe();   // online: this PC's player, from 0
 void ScaleStick(int joystick, bool left, long x, long y, long& outX, long& outY);   // +-32767 -> +-128, the dead zone (controller.cpp)
 bool PlayerTag();                           // online: a tag over the soldier the other player controls (playertag.cpp)
 void SetPlayerTag(bool on);
 void TagView();                             // this player's view has just been drawn
 int NetPlayers();
-bool NetShared();   // online with the other player still there: the squad is split between the two   // 0 = not online
+void EachOfSquad(const std::function<void(uint8_t*)>& f);   // followers.cpp
+bool NetBlind();                      // online: this frame isn't shown
+void DrawNothing(bool on);            // blind.cpp: the game goes through its drawing, but the graphics card gets nothing
+bool NetShared();   // online with the others still there: the squad is split between them
 int NetPlayer();    // this PC's player, from 0; -1 = not online
-void DrawPartner(uint8_t* block);  // online: a player's weapon, small in the corner
+void DrawPartner(uint8_t* block, int place);  // online: a player's weapon, small in the corner; place: how many are above it
 void ShowDrawing(bool show);  // false: whatever is drawn stays out of the picture (splitscreen.cpp), until true
 void NetLevelStart(const char* level);
 uint32_t NetFirstRay();                  // a number both PCs work out for this level
 uint32_t NetEpoch();                    // levels started in this session
 void NetEnd();                          // back in the main menu
+bool NetFast();                         // online: catching up with the others: no waiting between frames
+bool SeatEmpty(int player);             // online: nobody plays there (in step)
 void NetLoading();                      // the next level is about to load
 bool NetKey(int vk, const uint8_t* block = nullptr);   // a key held by that player (null = the host), in step
 enum : uint16_t { kCamToggle = 1, kCamPlace = 2, kCamUp = 4, kCamDown = 8, kCamFast = 16, kLoadoutKey = 32, kSkipFilm = 64, kHoldBreath = 128 };   // the free camera's keys, online
@@ -308,6 +321,7 @@ void NetAhead(float& turn, float& tilt);
 bool NetHandsOff(int player);      // online: his soldier gets nothing of what he presses (free camera, loadout screen)
 bool LoadoutOf(int player);        // online: that player has the loadout screen open (customise.cpp)
 void ForgetFreeCams();             // a new level
+void ForgetFreeCam(int player);
 bool Flying(int player);           // online: he flies the free camera
 void ReadFreeCam(uint16_t& keys, int8_t& side, int8_t& ahead, float& turn, float& tilt);   // freecam.cpp: this PC's keys, to be sent
 bool FreeCamView(float* eye, float* angles);   // the view being drawn is a free camera's
@@ -333,6 +347,8 @@ uint32_t OnlineItemText();
 const char* OnlineText(uint32_t hash);
 void OnFrameOnline();
 void NetFrame(uint32_t hash, bool hashed);
+bool NetRelays();                          // online, three or more: this PC passes on what comes in
+void NetRelay();
 double NetPaceMs();                        // longer frames by this while ahead of the other PC
 // localtest.cpp: ONLINE CO-OP > TEST ON THIS PC
 int LocalTest();                       // 0 no, 1 player 1's window, 2 player 2's

@@ -108,6 +108,9 @@ void ForEachSquadMember(F f) {
     for (uintptr_t s = lists[team * mgr[0x11] + 1]; s; s = *reinterpret_cast<uintptr_t*>(s + 0x14)) f(reinterpret_cast<uint8_t*>(s));
 }
 
+}  // namespace
+void features::EachOfSquad(const std::function<void(uint8_t*)>& f) { ForEachSquadMember(f); }
+namespace {
 bool Carries(uint8_t* soldier, const char* weapon) {
     auto* inv = *reinterpret_cast<uint8_t***>(soldier + 0x26B8);
     if (!inv) return false;

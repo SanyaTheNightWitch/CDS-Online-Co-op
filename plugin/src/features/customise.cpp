@@ -84,7 +84,7 @@ struct Screen {
     int textPage = 0, textPages = 1;  // page of the text shown (BRIEFING tab, MISSION tab descriptions): only for the eye
     int tab = 0;
     bool open = false, ready = false;   // online
-} g_screens[2];
+} g_screens[4];
 Screen* S = &g_screens[0];
 int g_ticks = 0;   // online: frames since the game began, alike on both PCs
 // A level that continues the previous one (Mission4 -> 5A, 11B -> 12A -> 12B): the briefing opens with the carried kit,
@@ -105,7 +105,7 @@ bool TabAvailable(int t) { return g_mid ? t == kTabSquad : t != kTabOverview || 
 void ReadObjectives();
 int g_turn = 0;
 bool Linked() { return features::NetPlayers() >= 2; }
-int Players() { return Linked() ? 2 : features::CoopPlayers(); }   // 0 = single player (or a dev split without a session)
+int Players() { return Linked() ? features::NetPlayers() : features::CoopPlayers(); }   // 0 = single player (or a dev split without a session)
 int OwnerOf(uint8_t* soldier) { return *reinterpret_cast<int*>(soldier + 0x2B00); }
 bool Mine(int i) { return Players() == 0 || OwnerOf(g_squad[i].soldier) == g_turn; }
 void Turn(int player) { S = &g_screens[player], g_turn = player; }   // online: from here on it is about his screen
@@ -777,7 +777,17 @@ std::string CarryValue(const char* what) {
     return std::string("Carry") + (*reinterpret_cast<int*>(0x606410) ? "Coop" : "SP") + what;
 }
 
+// Online each PC would find its own old notes in its registry: there they are kept for the session only.
+char g_carried[4][features::kKitText] = {}, g_carriedFrom[32] = {};
 void SnapshotCarry(const std::string& level) {
+    if (features::NetPlayers() >= 2) {
+        for (int i = 0; i < g_squadCount; ++i) {
+            const std::string kit = CurrentChoice(g_squad[i]);
+            strcpy_s(g_carried[g_squad[i].role], kit.size() < features::kKitText ? kit.c_str() : "");
+        }
+        strncpy_s(g_carriedFrom, level.c_str(), _TRUNCATE);
+        return;
+    }
     HKEY key;
     bool fallback;
     if (!OpenChoiceKey(&key, &fallback)) return;
@@ -788,6 +798,7 @@ void SnapshotCarry(const std::string& level) {
 }
 
 std::string CarryFrom() {
+    if (features::NetPlayers() >= 2) return g_carriedFrom;
     char buf[64] = {};
     if (!GetChoiceString(CarryValue("From"), buf, sizeof buf)) return "";
     return buf;
@@ -796,7 +807,9 @@ std::string CarryFrom() {
 void ApplyCarry() {
     for (int i = 0; i < g_squadCount; ++i) {
         char buf[512] = {};
-        if (GetChoiceString(CarryValue(std::to_string(g_squad[i].role).c_str()), buf, sizeof buf))
+        if (features::NetPlayers() >= 2) {
+            if (g_carried[g_squad[i].role][0]) ApplyChoice(g_squad[i], g_carried[g_squad[i].role]);
+        } else if (GetChoiceString(CarryValue(std::to_string(g_squad[i].role).c_str()), buf, sizeof buf))
             ApplyChoice(g_squad[i], buf);
     }
 }
@@ -861,10 +874,10 @@ void Open(bool linked = false) {
         return;
     }
     g_phase = Phase::Open;
-    for (int p = 0; Linked() && p < 2; ++p) {
+    for (int p = 0; Linked() && p < Players(); ++p) {
         Turn(p);
         *S = Screen{};
-        S->open = true, S->sel = std::max(0, FirstMine());
+        S->open = FirstMine() >= 0 && !features::SeatEmpty(p), S->sel = std::max(0, FirstMine());   // (nobody of his in this mission: nothing to wait for)
         ReadObjectives();
     }
     if (!Linked()) Turn(0), *S = Screen{};
@@ -923,7 +936,7 @@ void OpenMidOnline(int p) {
         for (int i = 0; i < g_squadCount; ++i)
             if (living(g_squad[i].soldier) && !seated(g_squad[i].soldier)) g_squad[n++] = g_squad[i];
         g_squadCount = n;
-        g_screens[0] = g_screens[1] = Screen{};
+        for (Screen& s : g_screens) s = Screen{};
         g_mid = true, g_phase = Phase::Open, g_settleUntil = 0;
         Freeze();
     }
@@ -976,7 +989,7 @@ void Close() {
             dslog::Write("Customise: %s ends with %s", kRoleNames[g_squad[i].role], kit.c_str());
         }
         g_newGame = false;
-        g_screens[0] = g_screens[1] = Screen{};
+        for (Screen& s : g_screens) s = Screen{};
     }
     SingleView(false);
     *reinterpret_cast<float*>(kTimeMultiplier) = g_savedMultiplier;
@@ -1341,7 +1354,7 @@ uint32_t Click(int id, int arrow) {
 void Work(uint32_t in);
 void Update() {
     if (Linked()) {
-        for (int p = 0; p < 2; ++p) {
+        for (int p = 0; p < Players(); ++p) {
             uint16_t keys = 0, spot = 0;
             if (!g_screens[p].open || !features::NetScreen(p, keys, spot)) continue;
             Turn(p);
@@ -1350,8 +1363,12 @@ void Update() {
             Work(S->ready ? in & kAccept : in);
         }
         const bool alone = !features::NetShared();
-        if (alone) g_screens[1 - features::NetPlayer()].open = false;
-        if (g_mid ? !g_screens[0].open && !g_screens[1].open : (g_screens[0].ready || !g_screens[0].open) && (g_screens[1].ready || !g_screens[1].open)) Close();
+        bool done = true;
+        for (int p = 0; p < Players(); ++p) {
+            if ((alone && p != features::NetPlayer()) || features::SeatEmpty(p)) g_screens[p].open = false;
+            done = done && (!g_screens[p].open || (!g_mid && g_screens[p].ready));
+        }
+        if (done) Close();
         return;
     }
     const HWND wnd = *reinterpret_cast<HWND*>(kGameWindow);
@@ -1655,8 +1672,11 @@ void DrawScreen(float W, float H) {
     if (Linked() && g_mid) strcpy_s(title, "LOADOUT");
     Text(title, W * 0.5f, H * 0.065f, kGoldText, true, true);
     if (Linked() && !g_mid) {   // who is ready
-        const Screen& theirs = g_screens[1 - g_turn];
-        const char* say = !theirs.open ? nullptr : theirs.ready ? (S->ready ? "STARTING" : "THE OTHER PLAYER IS READY") : S->ready ? "YOU ARE READY - WAITING FOR THE OTHER PLAYER" : nullptr;
+        int others = 0, ready = 0;
+        for (int p = 0; p < Players(); ++p)
+            if (p != g_turn && g_screens[p].open) ++others, ready += g_screens[p].ready;
+        const char* say = !others ? nullptr : ready == others ? (S->ready ? "STARTING" : others > 1 ? "THE OTHER PLAYERS ARE READY" : "THE OTHER PLAYER IS READY")
+                          : S->ready ? (others > 1 ? "YOU ARE READY - WAITING FOR THE OTHER PLAYERS" : "YOU ARE READY - WAITING FOR THE OTHER PLAYER") : nullptr;
         if (say) Text(say, W * 0.5f, H * 0.985f, kGoldText, false, true);
     }
     {   // tab bar
@@ -1739,7 +1759,7 @@ void DrawScreen(float W, float H) {
     DrawPrompt(PromptLine(last), W, H, kDim);
 }
 
-bool g_wanted[2] = {};   // online: the loadout, asked for by the trainer menu
+bool g_wanted[4] = {};   // online: the loadout, asked for by the trainer menu
 bool Playing() {
     return *reinterpret_cast<uint32_t*>(kFrontEndState) == 0xE && !Cutscene() &&
            *reinterpret_cast<int8_t*>(kDispatchMode) == 0;
@@ -1747,10 +1767,10 @@ bool Playing() {
 }  // namespace
 
 void features::RequestLoadout(int player) {
-    if (Linked()) g_wanted[player & 1] = true;
+    if (Linked()) g_wanted[player & 3] = true;
     else g_request = true;
 }
-bool features::LoadoutOf(int player) { return Linked() && g_phase == Phase::Open && player >= 0 && player < 2 && g_screens[player].open; }
+bool features::LoadoutOf(int player) { return Linked() && g_phase == Phase::Open && player >= 0 && player < 4 && g_screens[player].open; }
 // This PC's player on his open screen: what he does goes to both.
 void features::ReadScreen(uint16_t& keys, uint16_t& spot) {
     if (!LoadoutOf(NetPlayer()) || !GameFocused()) return;
@@ -1774,7 +1794,22 @@ void features::UseKits(const char (&kits)[4][kKitText], int team) {
     memcpy(g_netKits, kits, sizeof g_netKits);
     for (auto& k : g_netKits) k[kKitText - 1] = 0;
     g_team = team, g_newGame = true;
+    memset(g_carried, 0, sizeof g_carried), g_carriedFrom[0] = 0;
 }
+void features::LevelCarryNow(LevelCarry& c) {
+    memcpy(c.kits, g_netKits, sizeof c.kits), memcpy(c.carried, g_carried, sizeof c.carried), memcpy(c.from, g_carriedFrom, sizeof c.from);
+    c.team = g_team, c.newGame = g_newGame, c.ticks = g_ticks;
+    TimeCarry(c.hour, c.ruled, false);
+}
+void features::LevelCarryBack(const LevelCarry& c) {
+    memcpy(g_netKits, c.kits, sizeof c.kits), memcpy(g_carried, c.carried, sizeof c.carried), memcpy(g_carriedFrom, c.from, sizeof c.from);
+    for (int i = 0; i < 4; ++i) g_netKits[i][kKitText - 1] = g_carried[i][kKitText - 1] = 0;
+    g_carriedFrom[sizeof g_carriedFrom - 1] = 0;
+    g_team = c.team, g_newGame = c.newGame != 0, g_ticks = c.ticks;
+    LevelCarry t = c;
+    TimeCarry(t.hour, t.ruled, true);
+}
+void features::CloseLoadout(int player) { g_screens[player].open = false; }
 std::vector<features::ObjectiveLine> features::Objectives() {
     ReadObjectives();
     std::vector<ObjectiveLine> list;
@@ -1823,7 +1858,7 @@ bool features::ObjectiveMap(float x, float y, float w, float h, int chosen) {
             if (pass) Ring(sx, sy, r * 1.25f, line * 2.6f, 0xFF000000), Ring(sx, sy, r * 1.25f, line * 1.6f, 0xFFFFB020);
             else Ring(sx, sy, r * 0.7f, line, o.done ? 0xFF308030 : 0xFF2050E0);
         }
-    for (int p = 0; there && p < 2; ++p) {
+    for (int p = 0; there && p < std::max(2, Players()); ++p) {
         auto* soldier = *reinterpret_cast<uint8_t**>(0x60F5B8 + p * 0x478 + 0x310);
         if (!soldier) continue;
         auto* seat = *reinterpret_cast<uint8_t**>(soldier + 0x267C);
@@ -1837,7 +1872,8 @@ bool features::ObjectiveMap(float x, float y, float w, float h, int chosen) {
         if (!MapPoint(at[0], at[2], sx, sy)) continue;
         const float d = r * 0.9f, ax = sx + fx * d * 1.3f, ay = sy + fz * d * 1.3f, bx = sx - fx * d * 0.7f - fz * d * 0.7f, by = sy - fz * d * 0.7f + fx * d * 0.7f,
                     cx = sx - fx * d * 0.7f + fz * d * 0.7f, cy = sy - fz * d * 0.7f - fx * d * 0.7f;
-        const uint32_t colour = p ? 0xFFFFE040 : 0xFF40E040;
+        static const uint32_t colours[4] = {0xFF40E040, 0xFFFFE040, 0xFF40C0FF, 0xFFFF80C0};   // (pausemenu.cpp names them)
+        const uint32_t colour = colours[p];
         for (int k = 0; k < 2; ++k) {
             const float t = k ? line * 1.3f : line * 2.6f;
             const uint32_t c = k ? colour : 0xFF000000;
@@ -1885,7 +1921,9 @@ void features::CustomiseStep() {
     ++g_ticks;
     char level[32] = {};
     memcpy(level, reinterpret_cast<const char*>(kLevelName), sizeof level - 1);
-    if (strcmp(level, g_level) != 0) {  // new level
+    static uint32_t epoch = 0;          // (online: the same mission once more is a new level as well)
+    if (strcmp(level, g_level) != 0 || epoch != features::NetEpoch()) {  // new level
+        epoch = features::NetEpoch();
         if (g_phase == Phase::Open) Close();
         memcpy(g_level, level, sizeof g_level);
         g_scriptLevel = features::ScriptLevelActive();
@@ -1923,8 +1961,8 @@ void features::CustomiseStep() {
     }
     const bool playing = Playing();
     if (Linked()) {
-        static bool down[2] = {};
-        for (int p = 0; p < 2; ++p) {
+        static bool down[4] = {};
+        for (int p = 0; p < Players(); ++p) {
             uint16_t keys = 0;
             float n[4];
             const bool now = features::NetCam(p, keys, n[0], n[1], n[2], n[3]) && (keys & features::kLoadoutKey), wanted = g_wanted[p] || (now && !down[p]);

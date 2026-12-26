@@ -1,15 +1,32 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.26 beta. Unfinished. Unofficial fan mod.
+Version 0.3.0 test. Up to four players. Unfinished. Unofficial fan mod.
 =====================================================================
 
-Deutsch: README-Deutsch.txt       Francais: README-Francais.txt
-Espanol: README-Espanol.txt       Italiano: README-Italiano.txt
-Polski:  README-Polski.txt
+THIS IS A TEST VERSION
+It is for trying out co-op with three and four players and joining a game that
+is already running. So far it has only been tried by automatic players in
+several copies of the game on one PC, where all games stayed the same. Nobody
+has played it on real PCs over the internet yet: that is what this test is for.
+Expect problems, and please tell us about them (part 9).
+
+- Everybody who plays together needs this same version. It doesn't join 0.26 or
+  any other version.
+- It takes the place of the version you have. Your settings and saved games stay.
+- Back to the normal version: run the setup of 0.26 again.
+
+NEW IN 0.3.0
+- Up to four players online, by Steam invite, by address, or both mixed.
+- Joining while the game is running (part 7).
+- The host can start alone and invite friends from the pause menu.
+- The host chooses who plays which soldier.
+- If a player leaves, the others play on and get that player's soldiers.
+- A lobby that shows every player: name, soldiers, Steam or IP, ping, ready.
+- Enemies don't notice three or four players faster than two.
 
 IN SHORT
-- Play the campaign missions online with a friend, each on your own PC or Steam
-  Deck: by Steam invite, over your home network (LAN) or by IP address. This
-  network play is what the mod is about.
+- Play the campaign missions online with up to three friends, each on your own
+  PC or Steam Deck: by Steam invite, over your home network (LAN) or by IP
+  address. This network play is what the mod is about.
   Local split-screen co-op is there too, but not tested with this mod.
 - Call tanks, Humvees and other vehicles into any mission of the campaign.
 - Drive tanks alone with mouse aim in the style of War Thunder: look where you
@@ -20,18 +37,13 @@ IN SHORT
 - Runs in widescreen on current Windows and on the Steam Deck.
 
 You need your own copy of Conflict: Desert Storm, the Steam or GOG version.
-Tested only on Windows 11 and on a Steam Deck (SteamOS). Two people have
-finished 5 of the 15 missions in online co-op so far (1, 2, 3, 4 and 5A); the
-full game has not been played through yet. Other Linux systems aren't tested
-yet, but you're very welcome to try! Sorry, we don't have the time to support
-them right now, but the source is open, so feel free to adapt it for your
-system.
-The GOG version works for a player who used the mod with it. We don't have it
-ourselves and haven't tried co-op on it yet. Steam invites may not work
-without the game on Steam; joining by address (part 7) doesn't need Steam.
-Other versions of the game, such as a separate German one (sold on CD in 2002),
-are not tested. If the setup doesn't recognise your copy, it tells you, changes
-nothing and saves a log you can send us (part 9).
+Older versions of this mod were played on Windows 11 and on a Steam Deck. This
+test version has not been tried on a Steam Deck yet.
+The GOG version works for a player who used an older version of the mod with it.
+We don't have it ourselves. Steam invites may not work without the game on
+Steam; joining by address (part 7) doesn't need Steam.
+If the setup doesn't recognise your copy, it tells you, changes nothing and
+saves a log you can send us (part 9).
 There are no game files in this download; it works with your own copy.
 
 CONTENTS
@@ -79,7 +91,7 @@ SINGLE PLAYER > CUSTOM CAMPAIGNS, then
   Spawner Boot Camp    the three training levels
 The normal campaign is still there. It gets the wider weapon choice and the
 better graphics, but not the vehicle spawner or the sandbox.
-Two players: MULTIPLAYER > ONLINE CO-OP in the main menu, see part 7.
+Two to four players: MULTIPLAYER > ONLINE CO-OP in the main menu, see part 7.
 
 
 3 KEYS
@@ -187,70 +199,105 @@ F6 for the free camera, then F5: place enemy soldiers and vehicles.
 
 7 ONLINE CO-OP
 --------------
-Two players, one PC each, the 15 missions of the Spawner Campaign (not
-the boot camp). Both need this same version and the same mods switched on.
+Two, three or four players, one PC each, the 15 missions of the Spawner Campaign
+(not the boot camp). Missions 1 and 2 are for two players only.
+One player is the host. The others connect to the host's PC. Everybody needs this
+same version and the same mods switched on.
 
 Playing together through Steam
-1. Both start the game from Steam.
-2. One player: MULTIPLAYER > ONLINE CO-OP > HOST A GAME. Pick the mission. On the
-   row INVITE choose your friend with left and right and press Enter.
-3. The other one gets the invite in Steam's friends chat and accepts it there,
-   best while in the game's main menu.
-4. When the host sees THE OTHER PLAYER IS HERE: START THE GAME.
-Both need the game in their own Steam account.
+1. Everybody starts the game from Steam.
+2. The host: MULTIPLAYER > ONLINE CO-OP > HOST A GAME. On the row INVITE choose a
+   friend with left and right and press Enter. Do the same for the next friend.
+3. The friends get the invite in Steam's friends chat and accept it there, best
+   while in the game's main menu.
+4. Each of them sets READY to YES. The host sees everybody in the list and
+   presses START THE GAME.
+Everybody needs the game in their own Steam account.
 
 LAN, IP address or VPN
-- The host tells the other one the address shown on the host's screen. That one
-  chooses JOIN A GAME, types or pastes it (Ctrl+V) and presses CONNECT.
+- The host tells the others the address: HOST A GAME, then the GAME row opens the
+  SETTINGS page, which shows it. The others choose JOIN A GAME, type or paste it
+  (Ctrl+V) and press CONNECT.
 - Same home network: if Windows asks about the firewall, allow it on private
   networks.
 - Over the internet with a VPN program (easier), such as Radmin VPN, Tailscale or
-  ZeroTier: both install the same one and join the same network. The other one
-  then types the address the VPN program shows for the host's PC.
+  ZeroTier: everybody installs the same one and joins the same network. The
+  others then type the address the VPN program shows for the host's PC.
 - Over the internet without a VPN: the host forwards UDP port 41700 in the router
-  to their own PC. The other one types the host's public IP address (search for
+  to their own PC. The others type the host's public IP address (search for
   "what is my IP" on the host's PC), not the home address the game shows. Some
   internet providers don't allow this; use a VPN program then.
+- Friends by Steam and friends by address can play in the same game.
 - Only give your address to people you trust. The VPN programs are made by
   others, and we haven't tested the mod with each of them.
 
+The host's screen
+- The list shows every player: name, soldiers, Steam or IP, ping, ready.
+- Enter on a player: WHO PLAYS WHOM, and REMOVE to take that player out.
+- The GAME row opens SETTINGS: mission, difficulty, team (SAS or US Delta Force),
+  OTHERS CAN JOIN LATER, your address and your name. Without Steam, type a name
+  there, else you are "PLAYER 2", "PLAYER 3" and so on.
+
 Who plays whom
-- Player 1 has Bradley and Connors. Player 2 has Foley and Jones, and in
-  mission 2 the Emir: he is a VIP to protect. Player 2 can look through him and
+- Two players: two soldiers each. Three: the host has two, the others one each.
+  Four: one each.
+- The host can change that on WHO PLAYS WHOM: left and right give a soldier to
+  another player. Everybody keeps at least one. With two players, Bradley and
+  Foley are never the same player's.
+- In mission 2 there is the Emir, a VIP to protect. You can look through him and
   tell him to follow or stop, but not play as him.
-- Keys 1 and 2 are your own two soldiers, for both players. Your orders only
-  move your own two.
-- The small panel at the top left is the other player: health and name.
+- Key 1 is your own first soldier, key 2 your second if you have one. Your orders
+  only move your own soldiers.
 - Each player hears the sounds from where their own soldier is.
-- If the other one leaves, you play on and get all four, with keys 1 to 4.
-- Esc (Menu on a pad) pauses the game for both. Each player has their own menu:
-  objectives, statistics, options, leaving. Nobody moves the other one's.
-  The game goes on when neither menu is open any more.
-- A pause can last as long as you like. If nothing comes from the other PC, a
-  Steam Deck that has gone to sleep for example, the menu says so and the game
-  waits until it is back. So pause before you go away or put a Deck to sleep:
-  without a pause, co-op ends after 10 seconds without a connection.
+- A tag shows which soldier another player controls right now. PLAYER TAG in the
+  pause menu turns it on or off, on your PC only.
+
+Joining a game that is already running
+- The host's SETTINGS page has OTHERS CAN JOIN LATER. It is on YES to begin with.
+- The new player joins as always: accept the Steam invite, or JOIN A GAME with the
+  host's address.
+- Their PC then plays through the mission so far by itself, quickly and without a
+  picture. A bar shows how far it is. The others play on meanwhile. In our tests
+  this took 5 to 12 seconds for each minute already played, so a long mission can
+  take a few minutes.
+- After that the new player gets a soldier nobody is playing at that moment. If
+  all are taken, they wait until one is free.
+- The host can start alone: press START THE GAME twice.
+- The host can invite Steam friends during the mission: Esc, then the row INVITE.
+- If the host starts another mission while somebody is still catching up, that
+  player begins again with the new one by themselves.
+- Esc while catching up goes back to the menu.
+
+When somebody leaves
+- A player leaves, or their game crashes: the others play on and get the soldiers.
+  After a crash or a lost connection the game waits 10 seconds first.
+- That player can join again if OTHERS CAN JOIN LATER is on YES.
+- The host leaves: co-op ends, and everybody plays on alone from there.
+
+Pause
+- Esc (Menu on a pad) pauses the game for everybody. Each player has their own
+  menu: objectives, statistics, options, leaving. The game goes on when nobody's
+  menu is open any more.
+- A pause can last as long as you like. So pause before you go away or put a
+  Steam Deck to sleep: without a pause you are out of the game after 10 seconds
+  without a connection.
 - OPTIONS has what the normal menu has: volumes, keys and key profiles, mouse
   speed, invert and acceleration, the whole CONTROLLER screen, player tag.
   There is no saving in co-op: see part 9.
-- A tag shows which soldier the other player controls right now. PLAYER TAG in
-  the pause menu turns it on or off, on your PC only.
 
 Team, briefing, cutscenes
-- On the HOST A GAME screen the host chooses the TEAM (SAS or US Delta Force)
-  and who is player 1 (YOU ARE).
-- Cutscenes play for both. To skip one, both press Esc, Space or Enter (pad: A,
-  B or Menu) once. The vote is shown at the bottom right.
-- The briefing comes up for both. Each player looks through it and changes
-  their own two soldiers; the mission starts when both have pressed READY.
+- Cutscenes play for everybody. To skip one, everybody presses Esc, Space or
+  Enter (pad: A, B or Menu) once. The vote is shown at the bottom right.
+- The briefing comes up for everybody. Each player looks through it and changes
+  their own soldiers; the mission starts when all have pressed READY.
   All weapons the mission can load are there to choose.
 - F7 (or "Change loadout" in the F5 menu) changes your soldiers' weapons during
-  a mission. The game stands still for both until you are done.
-- Both players have the F5 menu, each on their own screen, can call vehicles
-  and aim a tank's turret with the mouse, with their own tank settings. Cheats
-  and going to another mission count for both.
+  a mission. The game stands still for everybody until you are done.
+- Every player has the F5 menu, each on their own screen, can call vehicles and
+  aim a tank's turret with the mouse, with their own tank settings. Cheats and
+  going to another mission count for everybody.
 - F6, the free camera, with teleport and the F5 sandbox: each player has their
-  own. What one places is there for both. (Cheats must be on, as alone.)
+  own. What one places is there for all. (Cheats must be on, as alone.)
 
 Difficulty
 - Enemy hits do half the damage of single player, and one bullet takes a
@@ -259,9 +306,11 @@ Difficulty
 
 Delay
 - Looking around answers at once. Walking and shooting come a little later,
-  because each game waits for the other one's keys: 1 or 2 frames in the same
-  house, about 5 (80 ms) at 80 ms ping. It adjusts by itself, and adds
-  2 or 3 frames while the line stutters.
+  because each game waits for the others' keys: 1 or 2 frames in the same house,
+  about 5 (80 ms) at 80 ms ping with two players. It adjusts by itself.
+- With three or four players it is more, because everything goes through the
+  host's PC: about 170 ms on a bad line in our tests. It helps when the player
+  with the best and nearest internet connection is the host.
 
 Two players on one PC: that is MULTIPLAYER > LOCAL CO-OP (split screen). It comes
 with DesertStormFix, which this mod is built on, and isn't the focus here. You
@@ -292,20 +341,26 @@ are welcome to try it, but we haven't tested it with this mod.
   can pick any mission, so the ones you finished don't have to be played again.
 - Old saves from the middle of a mission can crash the game while loading, if
   the mod has changed that mission since. Start the mission again instead.
-- This is a beta. Two people have finished 5 of the 15 missions in co-op so far
-  (1, 2, 3, 4 and 5A), not the full campaign. Expect problems, and please report
-  them.
+- This is a test version. With older versions two people have finished 5 of the
+  15 missions in co-op (1, 2, 3, 4 and 5A). Nobody has finished one with three or
+  four players yet.
+- If the host leaves, co-op ends for everybody.
+- Missions 1 and 2 are for two players only.
+- Joining a running game: tried up to 2 minutes into a mission, in missions 1, 4,
+  5A, 5B, 6, 8 and 10. Later and elsewhere it may take long or go wrong.
+- Not tried yet: real PCs over the internet, Steam invites with more than two
+  players, a Steam Deck with this version, going on with CONTINUE after a mission
+  with four players.
 - The invite is answered in Steam's chat or friends window. Steam's overlay
   inside the game may not open.
-- A player who drops out can't come back into a running mission.
 - "THE TWO GAMES DIFFERED - BACK IN STEP": the games had drifted apart, and
-  player 2's was put right from the host's. Both stand still for about a second
+  one was put right from the host's. The game stands still for about a second
   while that happens; then just play on. Please send the logs all the same.
 - "THE MISSION IS OVER FOR THE OTHER PLAYER" or "THE TWO GAMES NO LONGER
   MATCH": that didn't work. Restart the mission together.
 Reporting: say which mission and what happened, and add DesertStormFix.log from
 the game folder (Steam: right-click the game > Manage > Browse local files). For
-co-op, the one from both PCs. The log stays on your PC unless you send it. It
+co-op, the one from every PC. The log stays on your PC unless you send it. It
 can hold Steam names and addresses: look through it before you post it.
 
 If the setup fails: it says why and saves CDS-setup-log.txt next to itself. Send
@@ -328,10 +383,9 @@ BitDefender and Malwarebytes found nothing.
 Why it happens: the installer is new and not signed, carries the mod's files
 inside itself, changes a few bytes of the game's exe, and the mod loads a DLL
 into the game. Some malware does things like that too, so scanners guess.
-You can check for yourself: the full source is on GitHub, and the releases page
-shows the download's SHA-256 checksum. If a scanner names a specific virus, don't
-run it, and tell us. Please don't turn your antivirus off for this; if you don't
-feel comfortable running it, that is completely fine.
+You can check for yourself: the full source is on GitHub. If a scanner names a
+specific virus, don't run it, and tell us. Please don't turn your antivirus off
+for this; if you don't feel comfortable running it, that is completely fine.
 
 
 10 REMOVE
@@ -360,7 +414,7 @@ or newer and its C++ tools, in the plugin folder:
   cmake -S . -B build-clean -A Win32 -DDS_CLEAN=ON
   cmake --build build-clean --config RelWithDebInfo
 Then put build-clean\RelWithDebInfo\dinput8.dll into the game folder of an
-installed mod. For co-op, both players need the same version.
+installed mod. For co-op, everybody needs the same version.
 
 
 12 ADVANCED
@@ -382,6 +436,7 @@ PCs use.
 - Player 2's window saves nothing, writes DesertStormFix-player2.log and closes
   together with the first.
 Take the option out again when you are done; the row is gone then.
+This is for two players only.
 
 Working on the mod yourself? BUILD.md on the GitHub page says how to build a debug
 version with the test tools and a longer log.

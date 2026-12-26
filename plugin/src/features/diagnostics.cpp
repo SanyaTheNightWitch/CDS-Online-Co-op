@@ -260,8 +260,8 @@ void Draw(int screenH, int show) {
     const int seats = features::NetPlayers() >= 2 ? 1 : std::max(1, features::SplitScreenPlayers());
     if (show == 2) {
         char more[64] = "";
-        if (online.open && online.here && online.ping >= 0) snprintf(more, sizeof more, "   ping %.0f ms   2 players", online.ping);
-        else if (online.open) snprintf(more, sizeof more, "   %s", online.here ? "2 players" : "1 player");
+        if (online.open && online.here && online.ping >= 0) snprintf(more, sizeof more, "   ping %.0f ms   %d player%s", online.ping, online.count, online.count > 1 ? "s" : "");
+        else if (online.open) snprintf(more, sizeof more, "   %d player%s", online.count, online.count > 1 ? "s" : "");
         else if (seats > 1) snprintf(more, sizeof more, "   %d players", seats);
         line(RGB(255, 255, 255), "%d FPS   %.1f ms%s", s.fps, s.avg, more);
     }
@@ -312,11 +312,10 @@ void Draw(int screenH, int show) {
         if (online.playing && online.here) snprintf(delay, sizeof delay, "   delay %d frames", online.delay);
         if (online.here) line(colour, "Online co-op   ping %s%s   %s", ping, delay, online.way);
         else line(colour, online.alone ? "Online co-op   the other player has left" : "Online co-op   waiting for a player");
-        line(RGB(255, 255, 255), "Players %d of 2", online.here ? 2 : 1);
-        const char* other = online.name.empty() ? "OTHER PLAYER" : online.name.c_str();
-        for (int i = 0; i < 2; ++i) {
-            if (i != online.me && !online.here) continue;
-            line(RGB(200, 200, 200), "  %d  %.40s%s", i + 1, i == online.me ? "YOU" : other, i == 0 ? "  (host)" : "");
+        line(RGB(255, 255, 255), "Players %d of 4", online.count);
+        for (int i = 0; i < online.players; ++i) {
+            if (features::SeatEmpty(i)) continue;
+            line(RGB(200, 200, 200), "  %d  %.40s%s", i + 1, i == online.me ? "YOU" : online.names[i].c_str(), i == 0 ? "  (host)" : "");
         }
     } else if (seats > 1) {
         line(RGB(255, 255, 255), "Players %d   split screen", seats);

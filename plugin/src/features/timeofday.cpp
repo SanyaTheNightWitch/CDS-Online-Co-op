@@ -178,6 +178,10 @@ void features::SetTimeOfDay(int time, int flow) {
     if (MissionLevel()) Rule();
 }
 
+void features::TimeCarry(float& hour, int32_t& ruled, bool put) {
+    if (put) g_lastHour = hour, g_lastRuled = ruled != 0;
+    else hour = g_lastHour, ruled = g_lastRuled;
+}
 void features::SetTimeForNow(int time, int flow) { Load(), g_time = time, g_flow = flow; }
 
 // The briefing screen opened: rule (again) now - the mission script's start-up set-up runs after the overview and
@@ -202,7 +206,9 @@ void features::ApplyTimeOfDay() {
 void features::OnFrameTimeOfDay() {
     Load();
     const char* level = reinterpret_cast<const char*>(kLevelName);
-    if (strncmp(level, g_level, sizeof g_level - 1) != 0) {   // new level: the scripts' calls go through again
+    static uint32_t epoch = 0;          // (online: the same mission once more is a new level as well)
+    if (strncmp(level, g_level, sizeof g_level - 1) != 0 || epoch != NetEpoch()) {   // new level: the scripts' calls go through again
+        epoch = NetEpoch();
         strncpy_s(g_level, level, sizeof g_level - 1);
         g_prevHour = g_lastHour, g_prevRuled = g_lastRuled;
         g_lastHour = -1.0f, g_lastRuled = false;

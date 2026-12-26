@@ -1222,7 +1222,7 @@ void* __cdecl WeaponPlace(float* out, int index, int kind) {
     if (g_partner) out[0] = out[1] = -4000.0f;
     return r;
 }
-void features::DrawPartner(uint8_t* block) {
+void features::DrawPartner(uint8_t* block, int place) {
     static const bool placed = patch::HookCall(kPlaceSite, reinterpret_cast<const void*>(&WeaponPlace), kPlace);
     if (!placed) return;
     const auto renderer = *reinterpret_cast<uintptr_t*>(kRenderer);
@@ -1247,7 +1247,7 @@ void features::DrawPartner(uint8_t* block) {
     auto* at = reinterpret_cast<int16_t*>(screen + 0x24);
     const int16_t was[2] = {at[0], at[1]};
     const float H = static_cast<float>(*reinterpret_cast<uint32_t*>(renderer + kScreenH));
-    at[0] = static_cast<int16_t>(H * 0.03f), at[1] = static_cast<int16_t>(H * 0.03f);
+    at[0] = static_cast<int16_t>(H * 0.03f), at[1] = static_cast<int16_t>(H * (0.03f + 0.11f * place));
     g_partner = true;
     reinterpret_cast<void(__thiscall*)(void*, int, int, int, uint8_t*)>(0x48D9E0)(screen, item, 0, 0, block);
     g_partner = false;

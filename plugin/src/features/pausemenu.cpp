@@ -23,10 +23,14 @@
 namespace {
 enum Page { kNone, kMenu, kObjectives, kStatistics, kOptions, kKeyboard, kKeys, kProfiles, kController, kPages };
 enum Row { kResume, kRowObjectives, kRowStatistics, kRowOptions, kLeave, kMusic, kFx, kAssist, kLook, kTag, kRowKeyboard, kRowController, kRowKeys, kRowProfiles,
-           kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack };
+           kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack, kRowInvite };
 const std::vector<int> kRowsOf[kPages] = {{}, {kResume, kRowObjectives, kRowStatistics, kRowOptions, kLeave}, {}, {},
                                           {kMusic, kFx, kAssist, kLook, kTag, kRowKeyboard, kRowController, kRowBack},
                                           {kRowKeys, kRowProfiles, kSpeedX, kSpeedY, kInvert, kAcceleration, kRowBack}, {}, {}, {}};
+const std::vector<int>& RowsNow(int page) {   // (the host's menu: a friend can be invited while there is a free seat)
+    static const std::vector<int> inviting = {kResume, kRowObjectives, kRowStatistics, kRowOptions, kRowInvite, kLeave};
+    return page == kMenu && !features::InviteRow(0, false).empty() ? inviting : kRowsOf[page];
+}
 const int kParent[kPages] = {kNone, kNone, kMenu, kMenu, kMenu, kOptions, kKeyboard, kKeyboard, kOptions};
 enum : uint32_t { kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kAccept = 16, kBack = 32, kSave = 64, kClear = 128 };
 constexpr int kKeyPages = 4, kProfileRows = 4;
@@ -167,6 +171,7 @@ void Change(int row, int step) {
     if (row == kAcceleration) features::SetMouseAcceleration(!features::MouseAcceleration());
     if (row == kAssist) padlayout::SetAimAssist(0, (padlayout::AimAssist(0) + step + padlayout::kAssistLevels) % padlayout::kAssistLevels);
     if (row == kTag) features::SetPlayerTag(!features::PlayerTag());
+    if (row == kRowInvite) features::InviteRow(step, false);
     if (row == kLook) padlayout::SetLookSensitivity(0, padlayout::LookSensitivity(0) + step * padlayout::kLookStep);
 }
 void Choose(int row) {
@@ -185,6 +190,7 @@ void Choose(int row) {
         case kAcceleration:
         case kAssist:
         case kTag: Change(row, 1); break;
+        case kRowInvite: features::InviteRow(0, true); break;
         case kLeave:
             if (g_sure) g_left = true, Go(kNone);
             else g_sure = true;
@@ -257,8 +263,9 @@ void Input() {
         if (in & (kBack | kAccept)) Go(kMenu);
         return;
     }
-    const std::vector<int>& rows = kRowsOf[g_page];
+    const std::vector<int>& rows = RowsNow(g_page);
     const int n = static_cast<int>(rows.size());
+    row = std::min(row, n - 1);
     if (in & kBack) return Go(kParent[g_page]);
     if (in & kUp) row = (row + n - 1) % n, g_sure = false;
     if (in & kDown) row = (row + 1) % n, g_sure = false;
@@ -311,6 +318,7 @@ std::string RowText(int row) {
         case kRowObjectives: return "OBJECTIVES";
         case kRowStatistics: return "STATISTICS";
         case kRowOptions: return "OPTIONS";
+        case kRowInvite: return features::InviteRow(0, false);
         case kLeave: return g_sure ? "LEAVE?  PRESS AGAIN TO PLAY ON ALONE" : "LEAVE THE CO-OP GAME";
         case kMusic: return percent("MUSIC VOLUME", Percent("VolumeMusic", false));
         case kFx: return percent("FX VOLUME", Percent("VolumeFx", false));
@@ -405,7 +413,7 @@ void Draw() {
         if (!g_note.empty()) Text(font, g_note, W / 2, top + (kProfileRows + 3) * rowH, kGold, true);
         Text(font, "ENTER / A: LOAD     ESC / B: BACK", W / 2, foot, kDim, true);
     } else if (!kRowsOf[g_page].empty()) {
-        const std::vector<int>& rows = kRowsOf[g_page];
+        const std::vector<int>& rows = RowsNow(g_page);
         for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
             const std::string line1 = RowText(rows[i]);
             const char* text = line1.c_str();
@@ -417,7 +425,8 @@ void Draw() {
             click::Note(font, text, static_cast<int>(tx), static_cast<int>(ty), i);
             g_areas.push_back({i, left, ry, wide, rowH * 0.88f});
         }
-        Text(font, g_silent ? "NO ANSWER FROM THE OTHER PLAYER" : g_other ? "THE OTHER PLAYER'S MENU IS OPEN TOO" : "PAUSED FOR BOTH. THIS MENU IS ONLY YOURS", W / 2, top + static_cast<float>(rows.size()) * rowH + line * 1.2f,
+        const int here = features::OnlineNow().count;
+        Text(font, g_silent ? "NO ANSWER FROM THE OTHER PLAYER" : g_other ? "THE OTHER PLAYER'S MENU IS OPEN TOO" : here > 2 ? "PAUSED FOR EVERYBODY. THIS MENU IS ONLY YOURS" : here < 2 ? "OTHERS CAN JOIN WHILE YOU PLAY" : "PAUSED FOR BOTH. THIS MENU IS ONLY YOURS", W / 2, top + static_cast<float>(rows.size()) * rowH + line * 1.2f,
              g_silent || g_other ? kGold : kDim, true);
         Text(font, g_page == kMenu ? "ENTER / A: CHOOSE     ESC / B: RESUME" : "LEFT / RIGHT: CHANGE     ENTER / A: CHOOSE     ESC / B: BACK", W / 2, foot, kDim, true);
     } else {
@@ -439,8 +448,9 @@ void Draw() {
             }
             if (map) {
                 overlay::Flush();
-                static const char* const who[2] = {"PLAYER 1", "PLAYER 2"};
-                for (int p = 0; p < 2; ++p) Text(font, who[p], x + w * 0.04f + p * side * 0.4f, top + side + line * 0.9f, p ? 0xFFFFE040 : 0xFF40E040);
+                static const char* const who[4] = {"PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4"};
+                static const uint32_t colours[4] = {0xFF40E040, 0xFFFFE040, 0xFF40C0FF, 0xFFFF80C0};
+                for (int p = 0; p < std::max(2, features::NetPlayers()); ++p) if (!features::SeatEmpty(p)) Text(font, who[p], x + w * 0.04f + p * side * 0.4f, top + side + line * 0.9f, colours[p]);
             }
             if (n) Lines(font, g_objectives[std::min(g_objective, n - 1)].text, listX + w * 0.02f, top + n * itemH + line * 1.4f, listW - w * 0.04f, line, foot - line * 1.4f, kWhite);
         }

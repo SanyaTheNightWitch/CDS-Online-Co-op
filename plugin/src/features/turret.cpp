@@ -83,9 +83,9 @@ struct Axis {                                                               // o
 };
 constexpr float kFar = 25000.0f;
 
-// Everything about one player at the wheel. Online there are two, and both PCs work out both alike: from what was sent of
+// Everything about one player at the wheel. Online there are up to four, and every PC works out all of them alike: from what was sent of
 // the mouse and keys, and counting frames (g_frame), never this PC's clock. The part for the screen is each PC's own.
-constexpr int kPlayers = 2;
+constexpr int kPlayers = 4;
 constexpr uint32_t kBlockSize = 0x478;
 struct Driver {
     int pick = 0;               // which of the vehicle's guns (Q)
@@ -116,8 +116,8 @@ struct Driver {
 Driver* D = g_drivers;          // the one being worked on (For)
 uint32_t g_frame = 1;           // frames the game has run
 
-int Players() { return features::NetPlayers() >= 2 ? 2 : 1; }
-int Mine() { return Players() == 2 && features::NetPlayer() == 1 ? 1 : 0; }   // this PC's player
+int Players() { return features::NetPlayers() >= 2 ? features::NetPlayers() : 1; }
+int Mine() { return Players() >= 2 ? features::NetPlayer() : 0; }   // this PC's player
 int Whose(const uint8_t* block) {                                             // -1 = nobody's we know
     const uint32_t at = reinterpret_cast<uint32_t>(block) - 0x60F5B8;
     return at % kBlockSize == 0 && at / kBlockSize < static_cast<uint32_t>(Players()) ? static_cast<int>(at / kBlockSize) : -1;
@@ -266,7 +266,7 @@ void LoadSettings() {
     done = true;
     for (int i = 0; i < kSettingCount; ++i) {
         const auto& s = g_settings[i];
-        g_percent[0][i] = g_percent[1][i] = s.start;
+        for (auto& percent : g_percent) percent[i] = s.start;
         DWORD v = 0, size = sizeof v;
         if (RegGetValueA(HKEY_LOCAL_MACHINE, kSettingsKey, s.value, RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS &&
             v >= static_cast<DWORD>(s.lo) && v <= static_cast<DWORD>(s.hi))
@@ -1048,7 +1048,7 @@ int LuaTankSetting(lua_State* L) {
     LoadSettings();
     const char* name = luaL_checkstring(L, 1);
     const int player = static_cast<int>(luaL_optinteger(L, 3, 0));
-    luaL_argcheck(L, player >= 0 && player < kPlayers, 3, "player 0 or 1 expected");
+    luaL_argcheck(L, player >= 0 && player < kPlayers, 3, "player 0 to 3 expected");
     const bool all = !name[0], change = all || !lua_isnoneornil(L, 2);
     HKEY key = nullptr;
     if (change && player == Mine() &&
@@ -1121,7 +1121,7 @@ void features::ResetTurretDrive() { g_count = 0, g_ignoredCount = 0, g_namedCoun
 int features::Viewer() {
     if (Players() < 2) return 0;
     const auto* cameras = *reinterpret_cast<const uint8_t* const*>(0x63C9D8);
-    for (int i = 0; cameras && i < kPlayers; ++i)
+    for (int i = 0; cameras && i < Players(); ++i)
         if (*reinterpret_cast<const int*>(cameras + 0xEEE8) == *reinterpret_cast<const int*>(cameras + 0xEC0C + i * 4)) return i;
     return -1;
 }

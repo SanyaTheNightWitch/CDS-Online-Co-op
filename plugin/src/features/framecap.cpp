@@ -101,6 +101,14 @@ LONGLONG g_frameStart = 0;  // QPC when this frame's update + render began (afte
 // Sleeps for most of the remaining time, then spins for the last ~1 ms for accuracy.
 void WaitUntil(LONGLONG deadline) {
     const LONGLONG spin = g_freq / 1000;
+    if (features::NetRelays())                              // the others wait for what comes in here: in slices of 2 ms
+        for (LONGLONG now = Now(); deadline - now > spin * 4; now = Now()) {
+            LARGE_INTEGER due;
+            due.QuadPart = -20'000;
+            if (g_timer) SetWaitableTimer(g_timer, &due, 0, nullptr, nullptr, FALSE), WaitForSingleObject(g_timer, INFINITE);
+            else Sleep(1);
+            features::NetRelay();
+        }
     for (LONGLONG now = Now(); now < deadline; now = Now()) {
         LONGLONG left = deadline - now;
         if (left > spin * 2) {
@@ -123,7 +131,7 @@ void WaitUntil(LONGLONG deadline) {
 constexpr uint32_t kPollSite = 0x4116F6, kPoll = 0x538520;
 bool g_waited = false;
 void WaitForNext(LONGLONG now) {
-    if (!g_period) return;
+    if (!g_period || features::NetFast()) return;
     if (g_next == 0 || now >= g_next) {
         g_next = now + g_period;  // slow frame (or first one): no wait, no catch-up burst
     } else {
@@ -165,6 +173,18 @@ void __cdecl Frame() {
     features::OnFrame();
     features::ProbeFrame();
     g_dispatch();
+#ifndef DS_DIST
+    if (static const bool tell = testenv("DS_BLIND") != nullptr; tell) {   // tests: the processor's time for a frame
+        static int n = 0;
+        static uint64_t last = 0;
+        if (++n % 600 == 0) {
+            FILETIME a, b, k, u;
+            GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u);
+            const uint64_t t = (static_cast<uint64_t>(k.dwHighDateTime) << 32 | k.dwLowDateTime) + (static_cast<uint64_t>(u.dwHighDateTime) << 32 | u.dwLowDateTime);
+            dslog::Write("Speed: %.2f ms a frame%s", (t - last) / 10000.0 / 600, features::NetBlind() ? ", nothing drawn" : ""), last = t;
+        }
+    }
+#endif
 }
 }  // namespace
 

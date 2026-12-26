@@ -17,8 +17,11 @@
 #include "netlink.h"
 
 #include <windows.h>
+#include <psapi.h>
 
 #include <algorithm>
+#include <array>
+#include <string>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -420,35 +423,45 @@ struct Got { bool here = false; uint8_t kinds[kWords / 2]; uint32_t words[kWords
 std::vector<std::vector<uint8_t>> g_data;                   // per page in g_wantPages, as it came
 std::vector<uint32_t> g_slot;                               // page -> its place in g_data + 1
 uint32_t g_dataHere = 0;
-bool g_noMatch = false, g_done = false;
-int g_news = 0;                                             // the host's: how the last one went, 1 done, 2 not possible
+bool g_noMatch = false;
+bool g_done[net::kMaxPlayers] = {};                         // the host's: this guest won't ask any more
+int g_news = 0;                                             // the host's: how the last one went, 1 done, 2 not possible for somebody
 int g_noMatches = 0;                                        // in this level
+bool AllDone() {
+    for (int i = 0; i < net::kMaxPlayers; ++i)
+        if (net::Linked(i) && !g_done[i]) return false;
+    return true;
+}
 
-void Tell(Say say, uint32_t from, uint32_t count, const void* p, size_t size) {
+void Tell(int to, Say say, uint32_t from, uint32_t count, const void* p, size_t size) {
     uint8_t packet[1500];
     Head h{kMagic, net::Token(), static_cast<uint8_t>(features::NetEpoch()), say, static_cast<uint16_t>(count), g_now.frame, from, g_now.mark};
     memcpy(packet, &h, sizeof h);
     if (size) memcpy(packet + sizeof h, p, size);
-    net::SendRaw(packet, static_cast<int>(sizeof h + size));
+    net::SendRaw(to, packet, static_cast<int>(sizeof h + size));
 }
 
-void Answer(const Head& h, const uint8_t* p, size_t size) {   // the host's side
+void Answer(int to, const Head& h, const uint8_t* p, size_t size) {   // the host's side
     const State& s = g_now;
     if (h.frame != s.frame) return;                         // not there yet: they ask again
-    if (h.say == Done) { if (!g_done) g_news = 1; g_done = true; return; }
+    if (h.say == Done) {
+        g_done[to] = true;
+        if (AllDone() && !g_news) g_news = 1;
+        return;
+    }
     if (h.mark != s.mark) {
-        if (!g_done) ++g_noMatches, g_news = 2;
-        g_done = true;                                      // (nothing more will be asked: the next time has nobody to wait for)
-        return Tell(NoMatch, 0, 0, nullptr, 0);
+        if (!g_done[to]) ++g_noMatches, g_news = 2;
+        g_done[to] = true;                                      // (nothing more will be asked: the next time has nobody to wait for)
+        return Tell(to, NoMatch, 0, 0, nullptr, 0);
     }
     const auto* v = reinterpret_cast<const uint32_t*>(p);
     if (h.say == AskGroups && size == h.count * 4u && h.count <= kPerAsk && h.from + h.count <= s.groups.size()) {
         uint8_t differ[kPerAsk] = {};
         for (uint32_t i = 0; i < h.count; ++i) differ[i] = s.groups[h.from + i] != v[i];
-        Tell(Groups, h.from, h.count, differ, h.count);
+        Tell(to, Groups, h.from, h.count, differ, h.count);
     } else if (h.say == AskPages && size == h.count * 4u && h.count <= 64) {
         for (uint32_t i = 0; i < h.count; ++i)
-            if (v[i] < s.groups.size()) Tell(Pages, v[i], 0, &s.pages[v[i] * kGroup], std::min<size_t>(kGroup, s.pages.size() - v[i] * kGroup) * 4);
+            if (v[i] < s.groups.size()) Tell(to, Pages, v[i], 0, &s.pages[v[i] * kGroup], std::min<size_t>(kGroup, s.pages.size() - v[i] * kGroup) * 4);
     } else if (h.say == AskData && size == h.count * 4u && h.count <= 64) {
         for (uint32_t i = 0; i < h.count; ++i) {
             if (v[i] >= s.pages.size()) continue;
@@ -461,7 +474,7 @@ void Answer(const Head& h, const uint8_t* p, size_t size) {   // the host's side
                 out[kWords / 8 + k] = s.words[at];
                 if ((s.kinds[at] & 3) == kAddress) out[n++] = g_raw[at];   // an address, or a number that only looks like one
             }
-            Tell(Data, v[i], 0, out, n * 4);
+            Tell(to, Data, v[i], 0, out, n * 4);
         }
     }
 }
@@ -572,7 +585,7 @@ double Ms() {
 }
 }  // namespace
 
-void features::MendPacket(const void* packet, int size) {
+void features::MendPacket(int from, const void* packet, int size) {
     Head h;
     if (size < static_cast<int>(sizeof h)) return;
     memcpy(&h, packet, sizeof h);
@@ -580,7 +593,7 @@ void features::MendPacket(const void* packet, int size) {
     static uint32_t body[512];
     const size_t n = std::min<size_t>(size - sizeof h, sizeof body);
     memcpy(body, static_cast<const uint8_t*>(packet) + sizeof h, n);
-    if (features::NetPlayer() == 0) Answer(h, reinterpret_cast<uint8_t*>(body), n);
+    if (features::NetPlayer() == net::Host()) Answer(from, h, reinterpret_cast<uint8_t*>(body), n);
     else Take(h, reinterpret_cast<uint8_t*>(body), n);
 }
 bool features::IsMendPacket(const void* packet, int size) { return size >= 4 && *static_cast<const uint32_t*>(packet) == kMagic; }
@@ -629,7 +642,7 @@ void features::MendPlace(bool on) {   // a level of an online game begins to loa
 }
 int features::MendNews() { const int news = g_news; g_news = 0; return news; }
 bool features::MendHopeless() { return g_noMatches >= 3; }
-void features::MendLevelStart() { g_noMatches = 0, g_news = 0, g_first = *reinterpret_cast<uint32_t*>(kNumber), g_now.frame = 0, g_baseBlocks.clear(); }
+void features::MendLevelStart() { g_noMatches = 0, g_news = 0, memset(g_done, 0, sizeof g_done), g_first = *reinterpret_cast<uint32_t*>(kNumber), g_now.frame = 0, g_baseBlocks.clear(); }
 void features::MendBegin() {   // the level's first frames, while the two are still the same
     const double t = Ms();
     g_baseBlocks = Blocks();
@@ -648,15 +661,73 @@ void features::MendBegin() {   // the level's first frames, while the two are st
     dslog::Write("Mend: %u blocks (%u of the physics), %u KB, mark %08X, first %u, %.0f ms", static_cast<unsigned>(g_baseBlocks.size()), static_cast<unsigned>(g_pieces.size()), static_cast<unsigned>(g_base.size() / 256), mark, g_first, Ms() - t);
 }
 
+// The mission's own script, a DLL (Mission6.dll): where it is loaded (0 = none), and its variables.
+uint32_t Script() {
+    HMODULE all[400];
+    DWORD n = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), all, sizeof all, &n)) return 0;
+    for (DWORD i = 0; i < std::min<DWORD>(n / sizeof all[0], 400); ++i) {
+        char path[MAX_PATH] = "";
+        GetModuleFileNameA(all[i], path, sizeof path);
+        const char* name = strrchr(path, '\\');
+        if (name && (!_strnicmp(name + 1, "mission", 7) || !_strnicmp(name + 1, "training", 8))) return reinterpret_cast<uint32_t>(all[i]);
+    }
+    return 0;
+}
+std::pair<uint8_t*, uint32_t> ScriptData(uint32_t module) {
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(module + reinterpret_cast<const IMAGE_DOS_HEADER*>(module)->e_lfanew);
+    const auto* s = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+        if (s[i].Characteristics & IMAGE_SCN_MEM_WRITE) return {reinterpret_cast<uint8_t*>(module + s[i].VirtualAddress), s[i].Misc.VirtualSize & ~3u};
+    return {nullptr, 0};
+}
+#ifndef DS_DIST
+// Tests (DS_SURVEY): what a running mission has made, given back and changed since its beginning: what somebody joining later needs.
+void features::MendSurvey(uint32_t frame) {
+    const auto now = Blocks();
+    std::unordered_map<uint32_t, const Block*> base, here;
+    for (const Block& b : g_baseBlocks) base[b.number] = &b;
+    std::map<std::string, std::array<uint32_t, 4>> kinds;   // by source file: new, gone (game), new, gone (picture)
+    uint32_t changed = 0, words = 0;
+    for (const Block& b : now) {
+        here[b.number] = &b;
+        if (!base.count(b.number)) ++kinds[b.number >= kKarmaNumber ? "physics" : std::to_string(b.size)][b.picture ? 2 : 0];
+        else if (!b.picture) {
+            const Block& was = *base[b.number];
+            for (uint32_t i = 0; i < b.size / 4; ++i) words += 1, changed += reinterpret_cast<const uint32_t*>(b.at)[i] != g_base[was.place + i];
+        }
+    }
+    for (const Block& b : g_baseBlocks)
+        if (!here.count(b.number)) ++kinds[b.number >= kKarmaNumber ? "physics" : std::to_string(b.size)][b.picture ? 3 : 1];
+    std::string text;
+    for (const auto& [name, n] : kinds) text += " " + name + ":+" + std::to_string(n[0]) + "-" + std::to_string(n[1]) + " pic+" + std::to_string(n[2]) + "-" + std::to_string(n[3]);
+    dslog::Write("Survey: frame %u, %u blocks, %u of %u words differ from the beginning; blocks by size:%s", frame, static_cast<unsigned>(now.size()), changed, words, text.substr(0, 700).c_str());
+    static std::vector<uint8_t> dll;
+    if (const uint32_t m = Script(); m) {
+        const auto [at, n] = ScriptData(m);
+        if (frame == 3) dll.assign(at, at + n);
+        uint32_t d = 0, inPlace = 0, inScript = 0;
+        std::string where;
+        for (uint32_t k = 0; k + 4 <= n && dll.size() == n; k += 4)
+            if (const uint32_t v = *reinterpret_cast<const uint32_t*>(at + k); memcmp(&dll[k], at + k, 4)) {
+                ++d, inPlace += v >= kPlaces[0] && v < kPlaces[1] + (96 << 20), inScript += v >= m && v < m + 0x20000;
+                char t[40];
+                if (where.size() < 600) snprintf(t, sizeof t, " %X:%X", k, v), where += t;
+            }
+        dslog::Write("Survey: the mission's script at %08X, %u of %u words changed, %u lead to the game's memory, %u to its own:%s", m, d, n / 4, inPlace, inScript, where.c_str());
+    } else dslog::Write("Survey: no script");
+}
+#endif
+
 // At the frame both agreed on. The host notes its state and plays on (as far as it gets without the other's keys); true = done.
 bool features::Mend(uint32_t frame) {
     const double begun = Ms();
-    if (features::NetPlayer() == 0 && g_now.frame)   // the other PC may still be asking about the last time
-        while (!g_done && !net::Alone() && Ms() - begun < 2000) net::Poll();
-    g_done = false;
+    if (features::NetPlayer() == net::Host() && g_now.frame)   // the other PCs may still be asking about the last time
+        while (!AllDone() && !net::Alone() && Ms() - begun < 2000) net::Poll();
+    memset(g_done, 0, sizeof g_done);
     Capture(frame);
     const double noted = Ms();
-    if (features::NetPlayer() == 0) {
+    if (features::NetPlayer() == net::Host()) {
         dslog::Write("Mend: frame %u noted, %u blocks, mark %08X, %.0f ms", frame, static_cast<unsigned>(g_now.blocks.size()), g_now.mark, noted - begun);
         Dump(frame);
         return true;
@@ -692,7 +763,7 @@ bool features::Mend(uint32_t frame) {
                 for (uint32_t i = 0; i < asks; ++i)
                     if (!g_hadGroups[i]) {
                         const uint32_t n = std::min<uint32_t>(kPerAsk, static_cast<uint32_t>(s.groups.size()) - i * kPerAsk);
-                        Tell(AskGroups, i * kPerAsk, n, &s.groups[i * kPerAsk], n * 4);
+                        Tell(net::Host(), AskGroups, i * kPerAsk, n, &s.groups[i * kPerAsk], n * 4);
                     }
             } else {
                 uint32_t list[64], n = 0;
@@ -700,7 +771,7 @@ bool features::Mend(uint32_t frame) {
                 for (; cursor < want.size() && n < 64; ++cursor)
                     if (stage == 1 ? !g_hadPages[want[cursor]] : g_data[cursor].empty()) list[n++] = want[cursor];
                 sentNow += n;
-                if (n) Tell(stage == 1 ? AskPages : AskData, 0, n, list, n * 4);
+                if (n) Tell(net::Host(), stage == 1 ? AskPages : AskData, 0, n, list, n * 4);
             }
         }
         net::Poll();
@@ -711,7 +782,7 @@ bool features::Mend(uint32_t frame) {
     const uint32_t changed = complete ? Apply(blocks) : 0;
     if (complete || g_noMatch) Dump(frame);
     if (complete)
-        for (int i = 0; i < 3; ++i) Tell(Done, 0, 0, nullptr, 0);
+        for (int i = 0; i < 3; ++i) Tell(net::Host(), Done, 0, 0, nullptr, 0);
     dslog::Write("Mend: frame %u %s: %u of %u pages differed, %u values in %u blocks put right; %.0f ms to note, %.0f to ask (%d times), %.0f to write", frame,
                  complete ? "done" : g_noMatch ? "NOT POSSIBLE, the two PCs' memory isn't laid out alike" : "FAILED, no answer", static_cast<unsigned>(g_wantPages.size()), static_cast<unsigned>(s.pages.size()),
                  changed, blocks, noted - begun, got - noted, rounds, Ms() - got);

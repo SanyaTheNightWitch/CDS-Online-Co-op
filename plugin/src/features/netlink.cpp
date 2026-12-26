@@ -1,9 +1,12 @@
-// Online co-op: two PCs run the same level in step. Started from the ONLINE CO-OP screen (netlobby.cpp).
+// Online co-op: two to four PCs run the same level in step. Started from the ONLINE CO-OP screen (netlobby.cpp).
 //
 // Every PC runs the whole game for all players; only what each player does is sent. Before each frame the local player's
 // actions (after their own key bindings, pad and sensitivity) are read and sent for a frame a little later (g_delay); a
 // frame starts once every player's actions for it are here. netprobe.cpp keeps the copies the same: clock, random
 // numbers, nothing decided by what a screen shows.
+//
+// Three or four: a star. Guests talk to the host alone; he passes everybody's actions on, and also what each PC says about the
+// others' (Report, the pause, "my mission is over"), so a guest works out from one line what it needs to know of all.
 //
 // Tests start it with the environment variable DS_NET = "player,players,own port,other's address,other's port" (from 0).
 // UDP; every packet repeats the inputs the other side may have missed, so lost packets need no extra care. Each carries
@@ -31,11 +34,13 @@
 #include "features/steam.h"
 #include "features/netlink.h"
 
+void NameFor(int player, char (&name)[net::kNameText]);
+
 namespace {
 constexpr uint32_t kBlocks = 0x60F5B8, kBlockSize = 0x478, kButton = 0x450770, kMouseDelta = 0x538080, kSmoother = 0x754BEC;
 constexpr uint32_t kPollInput = 0x5385C0, kInputRead = 0x538520;   // the game's own reading of keys, mouse and pads; "just pressed" becomes "held"
-constexpr int kActions = 0x50, kAxes = 8, kMaxPlayers = 2, kKeep = 256, kPerPacket = 12;
-constexpr uint32_t kMagic = 0x4E434441;   // changes with the packet's layout
+constexpr int kActions = 0x50, kAxes = 8, kMaxPlayers = net::kMaxPlayers, kKeep = 256, kRoom = 1040;   // kRoom: bytes of inputs in a packet
+constexpr uint32_t kMagic = 0x34434442;   // changes with the packet's layout
 
 #pragma pack(push, 1)
 struct Input {
@@ -50,59 +55,103 @@ struct Input {
     uint16_t cam;                      // free camera (kCam...): what its keys and the pad say
     int8_t camX, camY;                 // sideways, forward, in 1/100
     uint8_t look[3];                   // his mouse settings (PackLook): changed in the pause menu they count from the same frame on both PCs
+    uint8_t gone;                      // nobody sits here (any more): the host fills in for him, so it is the same frame for all (Seats)
 };
+struct Report { uint8_t number, late; int8_t spare, calm; };   // how early one player's inputs came at one PC in the last kReportFrames:
+                                       // frames that waited; fewest frames in hand; the same without the worst 5 frames
 struct Packet {
     uint32_t magic;
     uint64_t token;                    // of this session
+    uint8_t player, epoch;             // the sender; levels started in this session
     uint8_t menu;                      // the sender's mission is over
-    uint8_t player, epoch, count;      // epoch: levels started in this session
-    uint8_t want, report, late;        // own delay now; report number, frames that waited for the other's input since the last
-    int8_t spare, calm;                // fewest frames of the other's input in hand since the last report; the same without the worst 5 frames
+    uint8_t pauseOpen;                 // a menu is still open: the sender's; from the host: his or another guest's
+    uint32_t pauseTick;                // the last pause this side has reached (from the host: they all have)
+    uint8_t want[kMaxPlayers];         // own delay now; from the host everybody's
+    Report report[kMaxPlayers];        // from a guest: of each player's inputs; from the host: of this guest's inputs at each PC
     uint32_t level;                    // its name
-    uint32_t need;                     // the first frame the sender still misses
+    uint32_t need[kMaxPlayers];        // the first frame of each player's the sender still misses
     uint32_t hashTick, hash;
-    uint32_t pauseTick;                // the last pause this side has reached
-    uint8_t pauseOpen;                 // its player's menu is still open
     uint16_t stamp, echo, held;        // for the ping: own clock (ms), theirs as it came last, how long ago
     uint32_t mend;                     // the host's: put right at this frame (netmend.cpp), 0 = nothing
-    uint32_t first;                    // frame of input[0]
-    Input input[kPerPacket];
+    uint8_t about;                     // the host's: this player's name, one after the other (somebody may have come later)
+    char name[net::kNameText];
+    uint32_t first[kMaxPlayers];       // the inputs in here: whose, from which frame, how many (Pack)
+    uint8_t count[kMaxPlayers];
+    uint16_t size;
+    uint8_t data[kRoom];
 };
 #pragma pack(pop)
-constexpr int kHeader = offsetof(Packet, input);
+constexpr int kHeader = offsetof(Packet, data);
 
-int g_me = -1, g_players = 0, g_delay = 4;   // frames between doing and happening at a level's start (DS_NETDELAY)
+int g_me = -1, g_players = 0, g_host = 0, g_delay = 4;   // frames between doing and happening at a level's start (DS_NETDELAY)
 int g_levelPlayers = 1;                  // when this level started
 uint64_t g_token = 0;
 uint8_t g_epoch = 0;
 uint32_t g_level = 0;
-bool g_active = false, g_heard = false, g_alone = false, g_inGame = false;
+bool g_active = false, g_alone = false, g_inGame = false;
 net::Look g_looks[kMaxPlayers], g_ownLook, g_oldLook[kMaxPlayers];
 bool g_haveLooks = false;
-double g_lastHeard = 0;                // when anything of theirs came in
+// A line to another PC: the host has one to every guest, a guest only the one to the host.
+struct Link {
+    bool on = false;
+    sockaddr_in to{};
+    bool heard = false;                // in this level
+    double lastHeard = 0;              // when anything of theirs came in
+    uint32_t needs[kMaxPlayers] = {};  // the first frame of each player's they still miss
+    bool menu = false, pauseOpen = false;
+    uint32_t pauseTick = 0, checked = 0;
+    uint16_t stamp = 0;                // the other side's clock in its last packet, which came at
+    double stampAt = 0, ping = -1;     // milliseconds there and back, evened out; < 0 = unknown
+    int gapSent = 0; double gapHere = 0, gapAt = 0;   // the last break in their packets: how long by their clock, by ours, when
+} g_links[kMaxPlayers];
+bool Hub() { return g_me >= 0 && g_me == g_host; }
+int OnlyOther() { return g_me < 0 ? -1 : 1 - g_me; }   // with two players
+template <class F> bool AnyLink(F f) {
+    for (Link& l : g_links)
+        if (l.on && f(l)) return true;
+    return false;
+}
+int Links() { int n = 0; for (const Link& l : g_links) n += l.on; return n; }
+bool g_left[kMaxPlayers] = {};         // the host's: this guest is gone, his seat is filled in for
+bool g_toldGone[kMaxPlayers] = {};
+bool g_empty[kMaxPlayers] = {};        // in the game: his soldiers are somebody else's (from the same frame on everywhere)
+// Joining a running game (netjoin.cpp). The host's side: the game is on tape while seats may be taken; who has nearly caught up is let in
+// (Admit): from the next frame on there is a line to him, and his own inputs count from g_seatAt on.
+bool g_open = false;
+int g_admit = -1, g_letIn = -1;        // to be let in; in the next frame's record on the tape
+uint32_t g_seatAt[kMaxPlayers] = {};
+bool g_mended = false;                 // in this frame
+// The latecomer's: everything so far is played again from the tape.
+bool g_catch = false, g_catchNext = false;
+uint32_t g_liveFrom = 0, g_fed = 0;    // from this frame on the others count on him (0 = not known yet); the next frame of the tape
+uint8_t g_marks[kKeep];                // of the frames on the tape: 1 = put right then
+Input g_fedLast[kMaxPlayers];
 uint8_t g_asked[32];                   // keys NetKey was asked for
 int g_askedCount = 0;
 Input g_inputs[kMaxPlayers][kKeep];
 uint32_t g_have[kMaxPlayers];          // inputs are here for the frames below this one
-uint32_t g_peerNeeds = 0, g_tick = 0;
-uint32_t g_hashes[kKeep], g_hashTicks[kKeep], g_hashTick = 0, g_checked = 0;
+uint32_t g_tick = 0;
+bool Live() { return !g_catch || (g_liveFrom && g_tick >= g_liveFrom); }
+uint32_t g_hashes[kKeep], g_hashTicks[kKeep], g_hashTick = 0;
 uint32_t g_lastMenu = 0;               // front-end state before the next level: 9 = LOAD GAME
 bool g_menu = false;                   // MISSION COMPLETE and the like: each PC uses its own keys
-bool g_peerMenu = false;               // theirs is over
 bool g_over = false;                   // the mission has ended: from here on menus only
 bool g_running = false, g_capturing = false, g_drifted = false;
-uint32_t g_pauseTick = 0, g_peerPauseTick = 0, g_pauseAfter = 0;   // the last pause: here, there; none again before this frame
-bool g_pauseOpen = false, g_peerPauseOpen = false;
-uint16_t g_peerStamp = 0;              // the other side's clock in its last packet, which came at
-double g_peerStampAt = 0, g_ping = -1; // milliseconds there and back, evened out; < 0 = unknown
+uint32_t g_pauseTick = 0, g_pauseAfter = 0;   // the last pause; none again before this frame
+bool g_pauseOpen = false;
 
 // The own delay follows the line (every input says for which frame it is, so the two may differ and change at any time):
-// the other side reports how early our inputs are there. Early all the time: one frame less; it had to wait: one more.
+// the other side reports how early our inputs are there. Early all the time: one frame less; it had to wait: one more. With more
+// players the one where they come latest counts.
 constexpr int kLeastDelay = 1, kMostDelay = 15, kReportFrames = 30;
-int g_want = 4, g_peerWant = 4, g_spare = 127, g_waitedLong = 0;
-bool g_waitedOnce = false;             // more than 15 ms, once
-uint8_t g_report = 0, g_peerReport = 0, g_sentLate = 0;
-int8_t g_sentSpare = 0;
+int g_want = 4, g_wants[kMaxPlayers] = {4, 4, 4, 4};
+struct Stream {                        // one player's inputs as they come in here, since the last report
+    int spare = 127, waitedLong = 0;
+    bool waitedOnce = false;           // more than 15 ms, once
+    uint8_t inHandNow[kReportFrames] = {};   // how many frames had this many in hand
+} g_streams[kMaxPlayers];
+uint8_t g_report = 0, g_adapted = 0;   // number of the last report; of the last one of the others' used here
+Report g_reports[kMaxPlayers][kMaxPlayers] = {};   // [at whose PC][whose inputs]
 double g_holdUntil = 0, g_hold = 10000, g_raised = 0;
 constexpr uint8_t kSingle = 200;       // Packet::late: one input came more than 15 ms late, and was the only one
 Input g_fold;                          // read for a frame that was left out when the delay shrank: goes with the next
@@ -111,10 +160,7 @@ uint32_t g_waits = 0;
 double g_waited = 0, g_longest = 0;
 int g_inHand = 0;                      // frames of theirs waiting here, summed up for the log
 int g_cushion = 0;                     // frames more than usual the other side should have in hand (Adapt)
-uint8_t g_inHandNow[kReportFrames] = {};   // how many frames had this many in hand since the last report
-int8_t g_sentCalm = 0;
 constexpr int kMostCushion = 2;
-int g_gapSent = 0; double g_gapHere = 0, g_gapAt = 0;   // the last break in their packets: how long by their clock, by ours, when
 
 int PlayerOf(const uint8_t* block) {
     const uint32_t off = reinterpret_cast<uint32_t>(block) - kBlocks;
@@ -312,6 +358,13 @@ void Capture(Input& in) {
         if (t < presses * 20 && t % 20 < 6) in.keys[0] = 'Q';
         if (t >= 120 && at <= 100) in.button[at == 0 ? 0 : at == 100 ? 2 : 1][0] |= 1, in.button[1][0] |= at < 100;
     }
+    // DS_KEYS="<frame>:<virtual key>,...": held for 6 frames (the vehicle menu's, the free camera's).
+    static const char* const keys = features::ProbeTest() ? testenv("DS_KEYS") : nullptr;
+    for (const char* p = keys; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : nullptr) {
+        uint32_t from = 0;
+        int vk = 0;
+        if (sscanf(p, "%u:%d", &from, &vk) == 2 && g_tick >= from && g_tick < from + 6) in.keys[1] = static_cast<uint8_t>(vk);
+    }
     static const char *const spin = testenv("DS_SPIN"), *const wheel = testenv("DS_WHEEL");
     if (spin && g_tick > 90) in.mouseX = static_cast<float>(atof(spin)) * std::sin(g_tick * 0.05f), in.turretX = in.mouseX * 0.1f;
     if (wheel && atoi(wheel) > 0 && g_tick > 300 && g_tick % atoi(wheel) == 0) in.wheel = 1;
@@ -386,7 +439,7 @@ void CaptureAll(Input& in) {
 
 // ---- the network ----
 // Test runs: DS_NETBAD = "ms,jitter ms,percent lost" holds back and drops what we send, like the internet does.
-struct Late { double due; int size; Packet p; };
+struct Late { double due; sockaddr_in to; int size; Packet p; };
 std::vector<Late> g_late;
 int g_lag = 0, g_jitter = 0, g_loss = 0;
 bool Cut() {   // tests: DS_LINECUT="<from>,<to>": seconds after the start in which nothing gets through
@@ -397,13 +450,13 @@ bool Cut() {   // tests: DS_LINECUT="<from>,<to>": seconds after the start in wh
     const int now = static_cast<int>((GetTickCount64() - begun) / 1000);
     return on && now >= from && now < to;
 }
-uint32_t g_dice = 7, g_dropped = 0;
+uint32_t g_dice = 7, g_dropped = 0, g_sentBytes = 0;
 double Ms() {
     LARGE_INTEGER t, f;
     QueryPerformanceCounter(&t), QueryPerformanceFrequency(&f);
     return t.QuadPart * 1000.0 / f.QuadPart;
 }
-void Describe() {   // what the two players' soldiers do: the two logs side by side show what went apart
+void Describe() {   // what the players' soldiers do: the logs side by side show what went apart
     for (int i = 0; i < g_players; ++i) {
         const auto* block = reinterpret_cast<const uint8_t*>(kBlocks + i * kBlockSize);
         const auto* s = *reinterpret_cast<const uint8_t* const*>(block + 0x310);
@@ -416,42 +469,116 @@ void Describe() {   // what the two players' soldiers do: the two logs side by s
 }
 uint32_t g_mendAt = 0, g_mendNext = 0;    // the frame to put the second game right at; not again before this one
 int g_mends = 0, g_mendsFailed = 0;       // in a row; without success
-std::vector<std::pair<double, std::vector<uint8_t>>> g_lateRaw;
-void PostRaw(const void* p, int size) { net::Put(net::peer, p, size); }
-void Post(const Packet& p, int size) { net::Put(net::peer, &p, size); }
+struct LateRaw { double due; int to; std::vector<uint8_t> data; sockaddr_in at; };
+std::vector<LateRaw> g_lateRaw;
+void PostRaw(int to, const void* p, int size) { if (to >= 0 && to < kMaxPlayers && g_links[to].on) net::Put(g_links[to].to, p, size); }
 void PostLate() {
     for (size_t i = 0; i < g_lateRaw.size();)
-        if (Ms() >= g_lateRaw[i].first) PostRaw(g_lateRaw[i].second.data(), static_cast<int>(g_lateRaw[i].second.size())), g_lateRaw.erase(g_lateRaw.begin() + i);
+        if (Ms() >= g_lateRaw[i].due) {
+            const LateRaw l = std::move(g_lateRaw[i]);
+            g_lateRaw.erase(g_lateRaw.begin() + i);
+            if (l.to < 0) net::Put(l.at, l.data.data(), static_cast<int>(l.data.size()));
+            else PostRaw(l.to, l.data.data(), static_cast<int>(l.data.size()));
+        }
         else ++i;
     for (size_t i = 0; i < g_late.size();)
-        if (Ms() >= g_late[i].due) Post(g_late[i].p, g_late[i].size), g_late.erase(g_late.begin() + i);
+        if (Ms() >= g_late[i].due) net::Put(g_late[i].to, &g_late[i].p, g_late[i].size), g_late.erase(g_late.begin() + i);
         else ++i;
 }
 int Roll(int n) { return static_cast<int>((g_dice = g_dice * 214013 + 2531011) >> 16) % n; }
-void SendFrom(uint32_t first) {
-    const bool again = first != 0;
-    Packet p{};
-    p.magic = kMagic, p.token = g_token, p.epoch = g_epoch, p.level = g_level, p.player = static_cast<uint8_t>(g_me), p.need = g_have[1 - g_me];
-    p.hashTick = g_hashTick, p.hash = g_hashes[g_hashTick % kKeep];
-    p.first = again ? first : std::max(g_peerNeeds, g_have[g_me] > kKeep / 2 ? g_have[g_me] - kKeep / 2 : 0u);
-    p.count = static_cast<uint8_t>(std::min<uint32_t>(kPerPacket, g_have[g_me] - std::min(p.first, g_have[g_me])));
-    for (int i = 0; i < p.count; ++i) p.input[i] = g_inputs[g_me][(p.first + i) % kKeep];
-    p.menu = g_menu, p.mend = g_me == 0 ? g_mendAt : 0;
-    p.pauseTick = g_pauseTick, p.pauseOpen = g_pauseOpen;
-    p.stamp = static_cast<uint16_t>(static_cast<uint64_t>(Ms())), p.echo = g_peerStamp;
-    p.held = g_peerStampAt ? static_cast<uint16_t>(std::min(Ms() - g_peerStampAt, 60000.0)) : 0xFFFF;
-    p.want = static_cast<uint8_t>(g_want), p.report = g_report, p.late = g_sentLate, p.spare = g_sentSpare, p.calm = g_sentCalm;
-    const int size = kHeader + p.count * static_cast<int>(sizeof(Input));
-    if (!again && p.first + p.count < g_have[g_me]) SendFrom(p.first + p.count);   // a long line: the rest in a second one
-    if (!g_lag && !g_loss) return Post(p, size);
+// An input as what changed since the one before it: 14 groups of 8 bytes, a bit for each that differs, then a bit for each byte
+// that does and those bytes. Somebody walking on takes some 20 bytes instead of 107: the host sends everybody's to everybody.
+constexpr int kGroups = (sizeof(Input) + 7) / 8, kMostPacked = 2 + kGroups + sizeof(Input);
+static_assert(kGroups <= 16);
+int Pack(uint8_t* out, const Input& in, const Input& before) {
+    const auto *a = reinterpret_cast<const uint8_t*>(&in), *b = reinterpret_cast<const uint8_t*>(&before);
+    uint16_t groups = 0;
+    int n = 2;
+    for (int g = 0; g < kGroups; ++g) {
+        uint8_t bits = 0;
+        const int at = n++;
+        for (int i = g * 8; i < g * 8 + 8 && i < static_cast<int>(sizeof(Input)); ++i)
+            if (a[i] != b[i]) bits |= 1 << i % 8, out[n++] = a[i];
+        if (bits) groups |= 1 << g, out[at] = bits;
+        else --n;
+    }
+    memcpy(out, &groups, 2);
+    return n;
+}
+int Unpack(const uint8_t* p, int left, Input& in) {   // in: the one before; how many bytes it took, 0 = nonsense
+    if (left < 2) return 0;
+    uint16_t groups;
+    memcpy(&groups, p, 2);
+    int n = 2;
+    for (int g = 0; g < 16; ++g) {
+        if (!(groups >> g & 1)) continue;
+        if (n >= left) return 0;
+        const uint8_t bits = p[n++];
+        for (int i = 0; i < 8; ++i) {
+            if (!(bits >> i & 1)) continue;
+            if (n >= left || g * 8 + i >= static_cast<int>(sizeof(Input))) return 0;
+            reinterpret_cast<uint8_t*>(&in)[g * 8 + i] = p[n++];
+        }
+    }
+    return n;
+}
+
+void SendPacket(int to, const Packet& p) {
+    const int size = kHeader + p.size;
+    g_sentBytes += size;
+    if (!g_lag && !g_loss) return net::Put(g_links[to].to, &p, size);
     if (g_loss && Roll(100) < g_loss) ++g_dropped;
     else {
         // Tests: DS_SPIKES=<ms>: every 4 seconds nothing gets through for that long, then all of it at once.
         static const int spikes = testenv("DS_SPIKES") ? atoi(testenv("DS_SPIKES")) : 0;
         const double into = std::fmod(Ms(), 4000.0);
-        g_late.push_back({Ms() + g_lag + (g_jitter ? Roll(g_jitter + 1) : 0) + (into < spikes ? spikes - into : 0.0), size, p});
+        g_late.push_back({Ms() + g_lag + (g_jitter ? Roll(g_jitter + 1) : 0) + (into < spikes ? spikes - into : 0.0), g_links[to].to, size, p});
     }
     PostLate();
+}
+// To one PC: own inputs, from the host also the others', as many as it may have missed.
+void SendTo(int to) {
+    const Link& l = g_links[to];
+    Packet p{};
+    p.magic = kMagic, p.token = g_token, p.epoch = g_epoch, p.level = g_level, p.player = static_cast<uint8_t>(g_me);
+    p.menu = g_menu, p.pauseTick = g_pauseTick, p.pauseOpen = g_pauseOpen;
+    for (int i = 0; i < g_players; ++i) {
+        p.need[i] = g_have[i];
+        p.want[i] = static_cast<uint8_t>(i == g_me ? g_want : g_wants[i]);
+        p.report[i] = Hub() ? g_reports[i][to] : g_reports[g_me][i];
+        const Link& o = g_links[i];
+        if (!Hub() || i == to || !o.on) continue;   // the host speaks for the other guests as well
+        if (o.pauseTick < p.pauseTick) p.pauseTick = o.pauseTick, p.pauseOpen = o.pauseOpen;
+        else if (o.pauseTick == p.pauseTick) p.pauseOpen = p.pauseOpen || o.pauseOpen;
+    }
+    p.hashTick = g_hashTick, p.hash = g_hashes[g_hashTick % kKeep];
+    p.mend = Hub() ? g_mendAt : 0;
+    if (static uint32_t turn = 0; Hub()) p.about = static_cast<uint8_t>(++turn % g_players), NameFor(p.about, p.name);
+    p.stamp = static_cast<uint16_t>(static_cast<uint64_t>(Ms())), p.echo = l.stamp;
+    p.held = l.stampAt ? static_cast<uint16_t>(std::min(Ms() - l.stampAt, 60000.0)) : 0xFFFF;
+    uint32_t next[kMaxPlayers] = {};
+    for (int i = 0; i < g_players; ++i) next[i] = i == to || (i != g_me && !Hub()) ? g_have[i] : std::max(l.needs[i], g_have[i] > kKeep / 2 ? g_have[i] - kKeep / 2 : 0u);
+    for (int packets = 0; packets < 6; ++packets) {   // a long line: what doesn't fit in another one
+        int room = kRoom, streams = 0;
+        bool more = false;
+        p.size = 0;
+        for (int i = 0; i < g_players; ++i) streams += next[i] < g_have[i];
+        for (int i = 0; i < g_players; ++i) {
+            p.first[i] = next[i], p.count[i] = 0;
+            if (next[i] >= g_have[i]) continue;
+            int share = room / streams--;             // (what one player doesn't need is left for the next)
+            static const Input nothing{};
+            const Input* before = &nothing;
+            for (; next[i] < g_have[i] && share >= kMostPacked && p.count[i] < 255; ++next[i], ++p.count[i]) {
+                const Input& in = g_inputs[i][next[i] % kKeep];
+                const int n = Pack(p.data + p.size, in, *before);
+                before = &in, p.size = static_cast<uint16_t>(p.size + n), share -= n, room -= n;
+            }
+            more |= next[i] < g_have[i];
+        }
+        SendPacket(to, p);
+        if (!more) break;
+    }
 }
 
 bool Sane(const Input& in) {
@@ -477,94 +604,170 @@ void Tidy(Input& in) {
         dslog::Write("Net: frame %u, impossible values here, corrected: mouse %g %g, turret %g %g, %d axes", g_tick, was.mouseX, was.mouseY, was.turretX, was.turretY, was.axes);
 }
 
-void Send() { SendFrom(0); }
+void Send() {
+    if (!Live()) return;               // (still far behind: the others don't know him yet)
+    for (int i = 0; i < g_players; ++i)
+        if (g_links[i].on) SendTo(i);
+}
 
-void Adapt(const Packet& p) {
-    g_peerWant = std::clamp<int>(p.want, 0, kMostDelay);
-    if (p.report == g_peerReport) return;
-    g_peerReport = p.report;
+void Adapt() {
+    // Every PC reports after the same frames: the worst of one round counts, once all have said it.
+    Report all{};
+    int ahead = 127;
+    bool any = false;
+    for (int i = 0; i < g_players; ++i)
+        if (i != g_me && !g_left[i] && !g_empty[i]) ahead = std::min<int>(ahead, static_cast<int8_t>(g_reports[i][g_me].number - g_adapted));
+    if (ahead <= 0 || ahead == 127) return;
+    for (int i = 0; i < g_players; ++i) {
+        if (i == g_me || g_left[i] || g_empty[i]) continue;
+        const Report& r = g_reports[i][g_me];
+        if (!any) all = r;
+        else {
+            all.spare = std::min(all.spare, r.spare), all.calm = std::min(all.calm, r.calm);
+            const auto weight = [](uint8_t late) { return late == kSingle ? 1.5f : static_cast<float>(late); };
+            if (weight(r.late) > weight(all.late)) all.late = r.late;
+        }
+        any = true;
+    }
+    g_adapted = static_cast<uint8_t>(g_adapted + ahead);
     // The aim is one frame in hand there, and after an input that came late up to 2 more, for 10 to 60 seconds after the last one. They
-    // are counted while the line is calm (Packet::calm): a wait moves the two games against each other, so the delay alone says little.
+    // are counted while the line is calm (Report::calm): a wait moves the games against each other, so the delay alone says little.
     // (Until 2.11 a late packet's frame was given back half a second later, and a single one wasn't counted at all.)
     static const bool old = testenv("DS_OLDHOLD") != nullptr;
     const double now = Ms();
-    const bool single = p.late == kSingle, may = now > g_raised + 1000;   // (once a second at most)
-    if (p.late >= 2 && !(old && single)) {
+    const bool single = all.late == kSingle, may = now > g_raised + 1000;   // (once a second at most)
+    if (all.late >= 2 && !(old && single)) {
         if (!old && may) g_cushion = std::min(g_cushion + 1, kMostCushion);
         if (may && !single) g_want = std::min(g_want + 1, kMostDelay);
         if (may) g_raised = now;
         g_holdUntil = now + g_hold, g_hold = std::min(g_hold * 1.5, 60000.0);
-    } else if (g_cushion ? p.calm >= 2 + g_cushion : p.spare >= 2) {   // one in hand is needed: 1.5 tried without it now and then, 40 frames of waiting each time
+    } else if (g_cushion ? all.calm >= 2 + g_cushion : all.spare >= 2) {   // one in hand is needed: 1.5 tried without it now and then, 40 frames of waiting each time
         g_want = std::max(g_want - 1, kLeastDelay);
-    } else if (g_cushion && p.calm < 1 + g_cushion && may) {
+    } else if (g_cushion && all.calm < 1 + g_cushion && may) {
         g_want = std::min(g_want + 1, kMostDelay), g_raised = now;
     }
     if (g_cushion && now > g_holdUntil) --g_cushion, g_holdUntil = now + 5000;
 }
 
-void Receive() {
+// Somebody new on this seat: nothing is known of his line yet, and his numbers go on from here.
+void ForgetReports(int player) {
+    for (int i = 0; i < kMaxPlayers; ++i) g_reports[player][i] = g_reports[i][player] = Report{g_adapted, 0, 127, 0};
+    g_wants[player] = g_want;
+}
+// The inputs of a packet: a guest's own, from the host everybody else's. False = nonsense in them.
+bool TakeInputs(const Packet& p, int from, bool& news) {
+    int at = 0;
+    for (int s = 0; s < g_players; ++s) {
+        Input in{};
+        for (uint32_t i = 0; i < p.count[s]; ++i) {
+            const int n = Unpack(p.data + at, p.size - at, in);
+            if (!n) return false;
+            at += n;
+            if (s == g_me || (Hub() && s != from)) continue;
+            const uint32_t tick = p.first[s] + i;
+            if (tick != g_have[s] || tick >= g_tick + kKeep / 2) continue;   // had it, or a gap
+            if (!Sane(in)) {
+                static double told = -1e9;
+                if (Ms() - told > 2000) told = Ms(), dslog::Write("Net: refused what came as player %d's input %u: mouse %g %g, turret %g %g, %d axes", s + 1, tick, in.mouseX, in.mouseY, in.turretX, in.turretY, in.axes);
+                return false;
+            }
+            g_inputs[s][tick % kKeep] = in;
+            ++g_have[s], news = true;
+        }
+    }
+    return true;
+}
+
+// Somebody is gone. With others left the host goes on for him: nothing pressed, as far ahead as its own keys, marked "gone", and the
+// others get that like any input. Host and one guest, or the host itself gone: everybody plays on alone (the guests don't know each other).
+void FillSeats() {
+    if (!g_running || g_alone || !Hub()) return;
+    for (int i = 0; i < g_players; ++i)
+        while ((g_left[i] || g_have[i] < g_seatAt[i]) && g_have[i] < g_have[g_me]) {
+            Input& in = g_inputs[i][g_have[i]++ % kKeep];
+            memset(&in, 0, sizeof in), in.gone = 1;
+        }
+}
+void Lost(int who, const char* why) {
+    if (!g_links[who].on || g_alone) return;
+    if (!Hub() || (Links() < 2 && !g_open)) return net::GoAlone(why, true);
+    net::SayGoodbye(who), net::SeatFree(who);
+    g_links[who].on = false, g_left[who] = true, g_wants[who] = 0, g_seatAt[who] = 0;
+    dslog::Write("Net: frame %u: player %d is gone (%s), %d others play on", g_tick, who + 1, why, Links());
+    FillSeats();
+}
+
+// True = the host has got inputs the others are waiting for.
+bool Receive() {
     if (!g_late.empty() || !g_lateRaw.empty()) PostLate();
-    const int other = 1 - g_me;
+    bool news = false;
     for (;;) {
         static uint8_t buffer[2048];
-        Packet p;
+        static Packet p;
         sockaddr_in from{};
         const int n = net::Get(buffer, sizeof buffer, from);
         if (n < 0) {
             if (WSAGetLastError() == WSAECONNRESET) continue;   // the other side isn't listening yet
-            return;
+            break;
         }
-        if (from.sin_addr.s_addr != net::peer.sin_addr.s_addr || from.sin_port != net::peer.sin_port) continue;
+        if (net::OnTapePacket(buffer, n, from)) continue;
+        int who = 0;
+        while (who < kMaxPlayers && !(g_links[who].on && from.sin_addr.s_addr == g_links[who].to.sin_addr.s_addr && from.sin_port == g_links[who].to.sin_port)) ++who;
+        if (who == kMaxPlayers) {
+            if (Hub()) net::OnStranger(buffer, n, from);
+            continue;
+        }
+        Link& l = g_links[who];
         if (features::IsMendPacket(buffer, n)) {
-            g_lastHeard = Ms();
-            features::MendPacket(buffer, n);
+            l.lastHeard = Ms();
+            features::MendPacket(who, buffer, n);
             continue;
         }
-        memcpy(&p, buffer, std::min<size_t>(n, sizeof p));
-        if (n >= 4 && p.magic != kMagic) {
+        if (n < 4) continue;
+        memset(&p, 0, sizeof p), memcpy(&p, buffer, std::min<size_t>(n, sizeof p));
+        if (p.magic != kMagic) {
+            const bool on = l.on;
             net::OnLobbyPacket(buffer, n);
-            if (g_alone) return;
+            if (g_alone) return false;
+            news |= on && !l.on;   // (filled in for: the others wait for it)
             continue;
         }
-        if (n < kHeader || p.token != g_token || p.player != other || p.count > kPerPacket || n != kHeader + p.count * static_cast<int>(sizeof(Input))) continue;
-        g_lastHeard = Ms();
+        if (n < kHeader || p.token != g_token || p.player != who || p.size > kRoom || n != kHeader + p.size) continue;
+        l.lastHeard = Ms();
         if (p.epoch != g_epoch) continue;   // the level before this one, or they are a level ahead: they send it again
         if (p.level != g_level) {
-            net::GoAlone("THE OTHER PLAYER STARTED ANOTHER MISSION - YOU PLAY ON ALONE", true);
-            return;
+            Lost(who, "THE OTHER PLAYER STARTED ANOTHER MISSION - YOU PLAY ON ALONE");
+            if (g_alone) return false;
+            continue;
         }
-        g_heard = true, g_peerMenu = p.menu != 0;
-        g_peerPauseTick = p.pauseTick, g_peerPauseOpen = p.pauseOpen != 0;
-        if (const double here = Ms() - g_peerStampAt; g_peerStampAt && here > 26) g_gapSent = static_cast<int16_t>(p.stamp - g_peerStamp), g_gapHere = here, g_gapAt = Ms();
-        g_peerStamp = p.stamp, g_peerStampAt = Ms();
+        l.heard = true, l.menu = p.menu != 0;
+        if (!Hub() && p.about < g_players && p.about != g_me) p.name[net::kNameText - 1] = 0, net::SetName(p.about, p.name);
+        l.pauseTick = p.pauseTick, l.pauseOpen = p.pauseOpen != 0;
+        if (const double here = Ms() - l.stampAt; l.stampAt && here > 26) l.gapSent = static_cast<int16_t>(p.stamp - l.stamp), l.gapHere = here, l.gapAt = Ms();
+        l.stamp = p.stamp, l.stampAt = Ms();
         if (p.held < 1000) {
             const uint16_t round = static_cast<uint16_t>(static_cast<uint16_t>(static_cast<uint64_t>(Ms())) - p.echo - p.held);
-            if (round < 5000) g_ping = g_ping < 0 ? round : g_ping + (round - g_ping) * 0.05;
+            if (round < 5000) l.ping = l.ping < 0 ? round : l.ping + (round - l.ping) * 0.05;
         }
-        Adapt(p);
-        if (p.need > g_peerNeeds && p.need <= g_have[g_me]) g_peerNeeds = p.need;
-        for (uint32_t i = 0; i < p.count; ++i) {
-            const uint32_t tick = p.first + i;
-            if (tick != g_have[other] || tick >= g_tick + kKeep / 2) continue;   // had it, or a gap
-            if (!Sane(p.input[i])) {
-                static double told = -1e9;
-                const Input& bad = p.input[i];
-                if (Ms() - told > 2000) told = Ms(), dslog::Write("Net: refused what the other PC sent for its input %d: mouse %g %g, turret %g %g, %d axes", static_cast<int>(i), bad.mouseX, bad.mouseY, bad.turretX, bad.turretY, bad.axes);
-                return;
-            }
-            g_inputs[other][tick % kKeep] = p.input[i];
-            ++g_have[other];
+        for (int i = 0; i < g_players; ++i) {
+            if (i != g_me && (!Hub() || i == who)) g_wants[i] = std::clamp<int>(p.want[i], 0, kMostDelay);
+            Report& kept = Hub() ? g_reports[who][i] : g_reports[i][g_me];
+            if ((Hub() ? i != who : i != g_me) && static_cast<int8_t>(p.report[i].number - kept.number) > 0) kept = p.report[i];   // (packets overtake each other)
+            if (p.need[i] > l.needs[i] && p.need[i] <= g_have[i]) l.needs[i] = p.need[i];
         }
-        if (p.mend > g_mendAt && g_me != 0 && p.mend > g_tick && p.mend < g_tick + kKeep) g_mendAt = p.mend;
-        if (p.hashTick > g_checked && g_hashTicks[p.hashTick % kKeep] == p.hashTick) {
-            g_checked = p.hashTick;
+        Adapt();
+        if (!TakeInputs(p, who, news)) continue;
+        if (p.mend > g_mendAt && !Hub() && p.mend > g_tick && p.mend < g_tick + kKeep) g_mendAt = p.mend;
+        if (p.hashTick > l.checked && g_hashTicks[p.hashTick % kKeep] == p.hashTick) {
+            l.checked = p.hashTick;
             if (g_hashes[p.hashTick % kKeep] != p.hash && !g_drifted) {
                 g_drifted = true;
-                dslog::Write("Net: the games differ at frame %u (%08X here, %08X there)", p.hashTick, g_hashes[p.hashTick % kKeep], p.hash);
+                dslog::Write("Net: the games differ at frame %u (%08X here, %08X at player %d)", p.hashTick, g_hashes[p.hashTick % kKeep], p.hash, who + 1);
                 if (g_mends < 2) features::DiagShow(p.hashTick + 1, "differs"), Describe(), features::DiceShow(p.hashTick > 9 ? p.hashTick - 9 : 0, p.hashTick + 1);
             }
         }
     }
+    return news && Hub() && g_players > 2;
 }
 
 bool Open() {
@@ -576,8 +779,10 @@ bool Open() {
         g_me = -1, g_players = 0;
         return false;
     }
-    net::peer.sin_family = AF_INET, net::peer.sin_port = htons(static_cast<u_short>(peerPort));
-    if (inet_pton(AF_INET, address, &net::peer.sin_addr) != 1) return false;
+    Link& l = g_links[1 - g_me];
+    g_host = 0, l.on = true;
+    l.to.sin_family = AF_INET, l.to.sin_port = htons(static_cast<u_short>(peerPort));
+    if (inet_pton(AF_INET, address, &l.to.sin_addr) != 1) return false;
     if (!net::OpenSocket(port, strncmp(address, "127.", 4) == 0)) return false;   // both on this PC: listen to this PC only
     return true;
 }
@@ -585,17 +790,22 @@ bool Open() {
 
 SOCKET net::sock = INVALID_SOCKET;
 uint64_t net::Token() { return g_token; }
-void net::SendRaw(const void* p, int size) {
-    if (!g_lag && !g_loss) return PostRaw(p, size);
+void net::SendRaw(int to, const void* p, int size) {
+    if (!g_lag && !g_loss) return PostRaw(to, p, size);
     if (g_loss && Roll(100) < g_loss) ++g_dropped;
-    else g_lateRaw.push_back({Ms() + g_lag + (g_jitter ? Roll(g_jitter + 1) : 0), std::vector<uint8_t>(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + size)});
+    else g_lateRaw.push_back({Ms() + g_lag + (g_jitter ? Roll(g_jitter + 1) : 0), to, std::vector<uint8_t>(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + size)});
+    PostLate();
+}
+void net::PutTo(const sockaddr_in& to, const void* p, int size) {
+    if (!g_lag && !g_loss) return Put(to, p, size);
+    if (g_loss && Roll(100) < g_loss) ++g_dropped;
+    else g_lateRaw.push_back({Ms() + g_lag + (g_jitter ? Roll(g_jitter + 1) : 0), -1, std::vector<uint8_t>(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + size), to});
     PostLate();
 }
 void net::Poll() {
     static double sent = 0;
     Idle(2);
-    Receive();
-    if (Ms() - sent > 20) sent = Ms(), Send();
+    if (Receive() || Ms() - sent > 20) sent = Ms(), Send();
 }
 void net::Put(const sockaddr_in& to, const void* p, int size) {
     if (Cut()) return;
@@ -610,7 +820,7 @@ int net::Get(void* p, int size, sockaddr_in& from) {
     return recvfrom(sock, static_cast<char*>(p), size, 0, reinterpret_cast<sockaddr*>(&from), &fromSize);
 }
 void net::Idle(int ms) {
-    if (steam::Is(peer)) return Sleep(1);
+    if (AnyLink([](const Link& l) { return steam::Is(l.to); })) return Sleep(1);
     fd_set set;
     FD_ZERO(&set);
     FD_SET(sock, &set);
@@ -677,7 +887,7 @@ void PackLook(Input& in) {
     in.look[2] = static_cast<uint8_t>(0x80 | (g_ownLook.v[2] ? 1 : 0) | (g_ownLook.v[3] ? 2 : 0));
 }
 void TakeLooks() {   // in the frame they came with
-    for (int i = 0; i < kMaxPlayers; ++i) {
+    for (int i = 0; i < g_players; ++i) {
         const Input& in = g_inputs[i][g_tick % kKeep];
         if (!(in.look[2] & 0x80)) continue;
         net::Look look;
@@ -700,22 +910,91 @@ void PutLooks(const net::Look (&looks)[kMaxPlayers]) {
     for (int i = 0; i < kMaxPlayers; ++i) *reinterpret_cast<net::Look*>(kBlocks + i * kBlockSize + 0x43C) = looks[i];
 }
 bool InstallButton();
-void net::Begin(int me, int delay, uint64_t token, const Look (&looks)[2]) {
+// Whose soldier: the game's set-up (0x436F70: by the role in the squad and the number of players), then the host's choice instead.
+// Called once for each of the squad as a level loads (0x41BA44). Kinds 7 and 8 aren't told apart by role: left to the game.
+// A free seat gets one too, as the level is set up for as many players: whoever plays there from the start has him, else he goes on to the one
+// the host gave him to (LeaveSeat).
+uint8_t g_owner[4] = {0xFF, 0xFF, 0xFF, 0xFF}, g_home[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+void Homes() {
+    memcpy(g_home, g_owner, sizeof g_home);
+    for (int r = 0; r < 4; ++r)
+        if (g_owner[r] >= g_players) return;
+    for (int p = 0; p < g_players; ++p) {
+        if (std::count(g_home, g_home + 4, p)) continue;
+        if (g_players == 2) { g_home[0] = g_home[2] = 0, g_home[1] = g_home[3] = 1; break; }   // (Foley: the only other one there in the first missions)
+        int men[kMaxPlayers] = {}, most = 0;
+        for (uint8_t o : g_home) ++men[o];
+        for (int i = 1; i < kMaxPlayers; ++i) if (men[i] > men[most]) most = i;
+        for (int r = 3; r >= 0; --r)
+            if (g_home[r] == most) { g_home[r] = static_cast<uint8_t>(p); break; }
+    }
+}
+int RoleOf(const uint8_t* soldier) { return *reinterpret_cast<const int8_t*>(*reinterpret_cast<const uint8_t* const*>(soldier + 0x24) + 0x1C7); }
+void __fastcall GiveSoldier(uint8_t* soldier, void*) {
+    reinterpret_cast<void(__thiscall*)(void*)>(0x436F70)(soldier);
+    if (!net::Active() || !*reinterpret_cast<const int*>(0x606410)) return;
+    using IsKind = int(__thiscall*)(void*, int);
+    const auto kind = reinterpret_cast<IsKind>((*reinterpret_cast<void***>(soldier))[0x4C / 4]);
+    if (kind(soldier, 8) || kind(soldier, 7)) return;
+    const int role = RoleOf(soldier);
+    if (role < 0 || role > 3 || g_home[role] >= g_players) return;
+    int& owner = *reinterpret_cast<int*>(soldier + 0x2B00);
+    dslog::Write("Net: soldier %d is player %d's (the game: %d)", role + 1, g_home[role] + 1, owner + 1);
+    owner = g_home[role];
+}
+bool InstallSoldiers() { return patch::HookCall(0x41BA44, reinterpret_cast<const void*>(&GiveSoldier), 0x436F70); }
+
+char g_names[kMaxPlayers][net::kNameText] = {};
+std::string net::NameOf(int player) {
+    if (player < 0 || player >= kMaxPlayers) return "";
+    return g_names[player][0] ? g_names[player] : "PLAYER " + std::to_string(player + 1);
+}
+void NameFor(int player, char (&name)[net::kNameText]) { memcpy(name, g_names[player], sizeof name); }
+void net::SetName(int player, const char* name) {
+    size_t n = 0;
+    char clean[kNameText] = {};
+    for (; name[n] && n < sizeof clean - 1; ++n) clean[n] = name[n] >= ' ' && name[n] < 127 ? static_cast<char>(toupper(static_cast<unsigned char>(name[n]))) : '?';
+    if (player >= 0 && player < kMaxPlayers) memcpy(g_names[player], clean, sizeof clean);
+}
+// The game makes the soldiers notice somebody faster the more seats there are (0x407AEC): twice as fast for two, four times for four. Here only
+// taken seats count, and more than two make it no harder: with three or four people the soldiers notice as they do with two.
+uint32_t g_noticers = 1;
+constexpr uint32_t kNoticeSite = 0x407AEE, kSeatCount = 0x610798;
+void CountNoticers() {
+    uint32_t n = 0;
+    for (int i = 0; i < g_players; ++i) n += !g_empty[i];
+    n = std::clamp(n, 1u, 2u);
+    if (n != g_noticers) dslog::Write("Net: frame %u: the enemies notice as with %u player%s", g_tick, n, n > 1 ? "s" : "");
+    g_noticers = n;
+}
+
+void net::Begin(const Session& s) {
     if (!InstallButton()) return;
-    for (int i = 0; i < kMaxPlayers; ++i) g_oldLook[i] = *reinterpret_cast<Look*>(kBlocks + i * kBlockSize + 0x43C), g_looks[i] = looks[i];
-    g_haveLooks = true, g_ownLook = looks[me];
-    g_me = me, g_players = kMaxPlayers, g_delay = std::clamp(delay, 1, 30), g_token = token;
-    g_epoch = 0, g_active = true, g_running = g_alone = g_heard = false, notice = nullptr;
-    g_ping = -1, g_peerStampAt = 0;
+    if (const uint32_t old = kSeatCount; patch::Matches(kNoticeSite, &old, 4)) patch::WriteValue(kNoticeSite, reinterpret_cast<uint32_t>(&g_noticers));
+    for (int i = 0; i < kMaxPlayers; ++i) g_oldLook[i] = *reinterpret_cast<Look*>(kBlocks + i * kBlockSize + 0x43C), g_looks[i] = i < s.players ? s.looks[i] : g_oldLook[i];
+    g_haveLooks = true, g_ownLook = s.epoch ? g_oldLook[0] : s.looks[s.me], memcpy(g_owner, s.owner, sizeof g_owner), memcpy(g_names, s.names, sizeof g_names);
+    g_me = s.me, g_players = s.players, g_host = s.host, g_delay = std::clamp(s.delay, 1, 30), g_token = s.token;
+    g_epoch = s.epoch ? static_cast<uint8_t>(s.epoch - 1) : 0, g_active = true, g_running = g_alone = false, notice = nullptr;
+    memset(g_empty, 0, sizeof g_empty);
+    g_open = Hub() && s.open, g_catch = false, g_catchNext = s.epoch != 0;
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        const bool there = s.here >> i & 1;
+        g_left[i] = Hub() && i < g_players && !there, g_toldGone[i] = !there;
+        g_links[i] = Link{};
+        g_links[i].on = i < g_players && i != g_me && (Hub() ? there : i == g_host), g_links[i].to = s.at[i];
+    }
+    Homes();
     features::NetSync(true);
     features::NetSame(true);
-    dslog::Write("Net: session begins, player %d of %d, %d frames of delay", me + 1, g_players, g_delay);
+    dslog::Write("Net: session begins, player %d of %d, the host is player %d, %d frames of delay", g_me + 1, g_players, g_host + 1, g_delay);
     features::DiagSession();
 }
 void net::End() {
     if (!g_active) return;
+    if (const uint32_t ours = reinterpret_cast<uint32_t>(&g_noticers); patch::Matches(kNoticeSite, &ours, 4)) patch::WriteValue(kNoticeSite, kSeatCount);
     if (!g_alone) SayGoodbye();
     g_active = g_running = false, g_me = -1, g_players = 0;
+    g_open = g_catch = g_catchNext = false, TapeStop(), TapeDone();
     features::MendPlace(false);
     if (g_haveLooks) PutLooks(g_oldLook), g_haveLooks = false;
     features::NetSync(false);
@@ -728,11 +1007,26 @@ bool net::Active() { return g_active; }
 bool net::Started() { return g_active && g_epoch > 0; }
 bool net::Playing() { return g_active && g_running; }
 bool net::Alone() { return g_alone; }
-double net::Ping() { return g_ping; }
+int net::Lines() { return Links(); }
+bool net::Linked(int player) { return player >= 0 && player < kMaxPlayers && g_links[player].on; }
+int net::Host() { return g_host; }
+void net::LinkLost(int player, const char* why) { Lost(player, why); }
+bool net::Hosting() { return g_active && Hub(); }
+double net::Ping() {
+    double most = -1;
+    AnyLink([&](const Link& l) { most = std::max(most, l.ping); return false; });
+    return most;
+}
 int net::Delay() { return g_me >= 0 && g_have[g_me] > g_tick ? static_cast<int>(g_have[g_me] - g_tick) : g_delay; }
+bool net::OpenGame() { return g_active && g_open && !g_alone; }
+bool net::Occupied(int seat) { return seat >= 0 && seat < g_players && (seat == g_me || (Hub() ? !g_left[seat] : !g_empty[seat])); }
+bool net::CatchingUp() { return g_catch; }
+void net::Admit(int seat) { if (g_running && !g_menu && g_admit < 0 && g_left[seat]) g_admit = seat; }
 void net::GoAlone(const char* why, bool tell) {
     if (g_alone) return;
+    if (g_catch) ToMenu(why, false);   // (not there yet: nothing to play on with)
     if (tell) SayGoodbye();
+    g_late.clear();
     g_alone = true, notice = why, noticeAt = GetTickCount64();
     *reinterpret_cast<uint32_t*>(0x61079C) = 1;   // the pause menu again
     dslog::Write("Net: frame %u: %s", g_tick, why);
@@ -906,6 +1200,14 @@ bool features::NetYaw(int player, float& yaw) {
     return true;
 }
 
+bool features::NetBlind() {
+    if (g_catch) return true;
+#ifndef DS_DIST
+    static const bool blind = testenv("DS_BLIND") && features::ProbeTest();   // tests: from frame 300 on this copy draws nothing
+    if (blind && g_running && g_tick > 300) return true;
+#endif
+    return false;
+}
 bool features::NetShared() { return g_running && !g_alone; }
 int features::NetPlayers() { return g_players; }
 int features::NetPlayer() { return g_me; }
@@ -960,7 +1262,7 @@ void features::NetLoading() {
     if (g_running && g_menu && g_lastMenu == 9) net::GoAlone("YOU LOADED YOUR OWN SAVE - YOU PLAY ON ALONE", true);
     if (g_running && !g_alone)
         for (int i = 0; i < 6; ++i) Send(), Sleep(3);
-    g_running = false;
+    g_running = false, net::TapeStop();
     features::MendPlace(false);
 }
 int features::NetMe() { return g_me; }
@@ -976,62 +1278,180 @@ void features::NetLevelStart(const char* level) {
     if (g_me < 0) return;
     ForgetSpeakers();
     ++g_epoch, g_level = 2166136261u;
+    g_admit = g_letIn = -1, g_catch = g_catchNext, g_catchNext = false, g_liveFrom = 0, g_fed = 1;
+    memset(g_seatAt, 0, sizeof g_seatAt), memset(g_marks, 0, sizeof g_marks), memset(g_fedLast, 0, sizeof g_fedLast);
     for (const char* c = level; *c; ++c) g_level = (g_level ^ static_cast<uint8_t>(tolower(*c))) * 16777619u;
     g_mendAt = g_mendNext = 0, g_mends = g_mendsFailed = 0;
-    g_pauseTick = g_peerPauseTick = g_pauseAfter = 0, g_pauseOpen = g_peerPauseOpen = false;
+    g_pauseTick = g_pauseAfter = 0, g_pauseOpen = false;
     features::MendPlace(g_active && !g_alone);
     features::MendLevelStart();
-    g_heard = g_peerMenu = g_inGame = g_menu = g_over = false;
+    for (Link& l : g_links) l.heard = l.menu = l.pauseOpen = false, l.pauseTick = l.checked = 0, l.gapAt = 0, memset(l.needs, 0, sizeof l.needs);
+    g_inGame = g_menu = g_over = false;
+    g_noticers = 1;
+    memset(g_empty, 0, sizeof g_empty);   // (the level gives everybody his own: the first frames with "gone" in them take them away again)
     memset(g_inputs, 0, sizeof g_inputs), memset(g_hashTicks, 0, sizeof g_hashTicks);
-    g_have[0] = g_have[1] = g_delay + 1;   // the first frames: nobody does anything
-    g_tick = g_peerNeeds = g_hashTick = g_checked = g_waits = 0;
-    g_want = g_peerWant = g_delay, g_spare = 127, g_waitedLong = 0, g_report = g_peerReport = g_sentLate = 0, g_sentSpare = 0, g_folded = false;
-    g_hold = 10000, g_holdUntil = g_raised = 0, g_cushion = 0, memset(g_inHandNow, 0, sizeof g_inHandNow), g_waitedOnce = false, g_gapAt = 0;
+    for (uint32_t& have : g_have) have = g_delay + 1;   // the first frames: nobody does anything
+    g_tick = g_hashTick = g_waits = 0;
+    g_want = g_delay, g_report = g_adapted = 0, g_folded = false;
+    for (int i = 0; i < kMaxPlayers; ++i) g_wants[i] = g_delay, g_streams[i] = Stream{};
+    memset(g_reports, 0, sizeof g_reports);
+    g_hold = 10000, g_holdUntil = g_raised = 0, g_cushion = 0;
     g_waited = g_longest = 0;
     g_running = true, g_drifted = false;
     dslog::Write("Net: level %d (%s) starts, player %d of %d", g_epoch, level, g_me + 1, g_players);
+    if (g_open && Hub() && !g_alone) {
+        static net::Head head;
+        head = net::Head{};
+        head.epoch = g_epoch, head.players = static_cast<uint8_t>(g_players), head.delay = static_cast<uint8_t>(g_delay), memcpy(head.owner, g_owner, sizeof head.owner);
+        memcpy(head.looks, g_looks, sizeof head.looks);
+        net::HeadNow(head, level), net::TapeStart(head);
+    }
+    if (g_catch) {
+        for (uint32_t& have : g_have) have = 1;   // (all of it is on the tape)
+        if (const net::Head* head = net::TapeHead()) net::HeadBack(*head);
+    }
 }
 
-// Waits for the other player's actions for this frame. The first ones may take as long as their PC loads.
-void Wait(int other) {
+// Waits for the other players' actions for this frame. The first ones may take as long as their PCs load.
+bool Missing(int player) { return player != g_me && player < g_players && g_have[player] <= g_tick; }
+bool AnyMissing() {
+    for (int i = 0; i < g_players; ++i)
+        if (Missing(i)) return true;
+    return false;
+}
+// ---- catching up ----
+// What the tape has, as if it had just come in: up to half a ring ahead.
+void Feed() {
+    while (g_fed < g_tick + kKeep / 2) {
+        int size = 0;
+        const uint8_t* p = net::TapeNext(size);
+        if (!p) return;
+        const uint32_t frame = g_fed++;
+        int at = 1;
+        g_marks[frame % kKeep] = p[0] & 1;
+        if (p[0] & 2 && size >= 6) {                         // somebody is let in: this PC?
+            uint32_t from;
+            memcpy(&from, p + 2, 4), at = 6;
+            if (p[1] == g_me && !g_liveFrom) {
+                g_liveFrom = frame, g_seatAt[g_me] = from;
+                dslog::Write("Join: the others count on this PC from frame %u on, its own keys from %u", frame, from);
+            }
+        }
+        for (int i = 0; i < g_players; ++i) {
+            const int n = Unpack(p + at, size - at, g_fedLast[i]);
+            if (!n || !Sane(g_fedLast[i])) { dslog::Write("[fail] Join: frame %u on the tape makes no sense", frame); net::GoAlone("THE GAME COULDN'T BE JOINED", true); return; }
+            at += n;
+            if (g_have[i] == frame) g_inputs[i][g_have[i]++ % kKeep] = g_fedLast[i];
+        }
+        for (uint32_t& own = g_have[g_me]; g_liveFrom && own < g_seatAt[g_me];) {   // (as the host fills in for him: FillSeats)
+            Input& in = g_inputs[g_me][own++ % kKeep];
+            memset(&in, 0, sizeof in), in.gone = 1;
+        }
+    }
+}
+void Quiet(bool on) {                                       // the game's own "no sounds now"
+    auto* sound = *reinterpret_cast<uint8_t**>(0x63C9AC);
+    if (sound && (*reinterpret_cast<const int*>(sound + 0x10) != 0) != on) reinterpret_cast<void(__thiscall*)(void*, int)>(0x55E000)(sound, on);
+}
+// At the beginning of each frame: is it here? Waits for the tape; once the others count on him, it goes on as always (Wait).
+void CatchUp() {
+    static double shown = 0;
+    static bool escape = true;
+    if (g_tick <= 1) shown = 0, escape = true;
+    Quiet(true);
+    for (;;) {
+        Receive(), Feed(), net::TapePull(g_tick);
+        const double now = Ms();
+        if (now - shown > 100) {
+            shown = now;
+            net::Joining(g_tick, net::TapeFrames());
+            net::Pump();
+            const bool esc = features::GameFocused() && features::KeyHeld(VK_ESCAPE);
+            if (esc && !escape) net::GoAlone("YOU LEFT THE GAME", true);
+            escape = esc;
+        }
+        if (!g_alone && net::TapeOver()) net::ToMenu(nullptr, true), g_alone = true;
+        if (!g_alone && net::TapeSilence() > 15000) net::GoAlone("THE HOST NO LONGER ANSWERS", false);
+        bool missing = false;
+        for (int i = 0; i < g_players; ++i) missing |= g_have[i] <= g_tick && i != g_me;
+        if (!missing || g_alone || Live()) break;
+        net::Idle(4);
+    }
+    static uint32_t told = 0;
+    if (g_tick % 3600 == 0 && g_tick != told) told = g_tick, dslog::Write("Join: frame %u of %u, %u KB", g_tick, net::TapeFrames(), net::TapeHave());
+    if (!g_alone && g_tick == g_liveFrom) {
+        g_report = g_adapted = static_cast<uint8_t>(g_tick >= 90 ? g_tick / kReportFrames - 2 : 0);
+        for (int i = 0; i < kMaxPlayers; ++i) ForgetReports(i), g_streams[i] = Stream{};
+        for (Link& l : g_links) l.lastHeard = Ms();
+        dslog::Write("Join: nearly there at frame %u, the host is at %u", g_tick, net::TapeFrames());
+    }
+}
+void CaughtUp() {
+    g_catch = false, net::TapeDone(), Quiet(false);
+    memcpy(g_toldGone, g_empty, sizeof g_toldGone);
+    reinterpret_cast<void(__thiscall*)(void*)>(0x538050)(reinterpret_cast<void*>(kSmoother));   // the mouse moved meanwhile
+    dslog::Write("Join: frame %u, in the game", g_tick);
+}
+bool features::NetFast() { return g_catch && !(Live() && g_have[g_host] <= g_tick + 2); }
+bool features::SeatEmpty(int player) { return g_running && player >= 0 && player < kMaxPlayers && g_empty[player]; }
+
+void Wait() {
     LARGE_INTEGER a, b, f;
     QueryPerformanceFrequency(&f), QueryPerformanceCounter(&a);
     const double begun = Ms();
-    double ms = 0;
-    bool escape = true;   // held already when it began: doesn't count
+    double ms = 0, waited[kMaxPlayers] = {};   // ... for each of them
+    bool missing[kMaxPlayers] = {}, escape = true;   // held already when it began: doesn't count
+    int last = 0, links = Links();                   // who came last
+    for (int i = 0; i < g_players; ++i) missing[i] = Missing(i);
     double sent = begun, told = begun + 3000;
-    while (g_have[other] <= g_tick && !g_alone) {
+    while (AnyMissing() && !g_alone) {
         net::Idle(5);
-        Receive();
-        if (Ms() - sent > 15) sent = Ms(), Send();   // ours may have been lost
+        if (g_catch) Feed(), net::TapePull(g_tick);
+        const bool relay = Receive() || Links() != links;   // (or somebody is out)
+        links = Links();
+        if (relay || Ms() - sent > 15) sent = Ms(), Send();   // ours may have been lost
         QueryPerformanceCounter(&b);
-        if (g_peerPauseOpen && g_peerPauseTick) {   // they opened their menu again just as this side went on
+        if (AnyLink([](const Link& l) { return l.pauseOpen && l.pauseTick; })) {   // they opened their menu again just as this side went on
             QueryPerformanceCounter(&a), escape = true;
             if (!pausemenu::Shown()) pausemenu::Begin(0);
             net::Pump(), reinterpret_cast<void(__cdecl*)()>(kPollInput)(), pausemenu::Watch(), reinterpret_cast<void(__cdecl*)()>(kInputRead)();
             continue;
         }
         ms = (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart;
+        for (int i = 0; i < g_players; ++i)
+            if (missing[i]) waited[i] = ms, last = i, missing[i] = Missing(i);
         if (ms > 200) net::Pump();
-        if (g_heard && Ms() > told) {   // their packets come, but not the one needed: leave a trace of why
+        if (Ms() > told && AnyLink([](const Link& l) { return l.heard; })) {   // their packets come, but not the one needed: leave a trace of why
             told = Ms() + 5000;
-            dslog::Write("Net: still waiting at frame %u: have theirs to %u, ours to %u, they need %u, last packet %.0f ms ago, pause %d at %u, their menu %d, loadout %d, screen %X", g_tick,
-                         g_have[other], g_have[g_me], g_peerNeeds, Ms() - g_lastHeard, g_peerPauseOpen ? 1 : 0, static_cast<uint32_t>(g_peerPauseTick), g_peerMenu ? 1 : 0, features::CustomiseOpen() ? 1 : 0, *reinterpret_cast<const uint32_t*>(0x617C18));
+            for (int i = 0; i < g_players; ++i)
+                if (const Link& l = g_links[i]; l.on || Missing(i))
+                    dslog::Write("Net: still waiting at frame %u: player %d: have theirs to %u%s, ours to %u, they need %u, last packet %.0f ms ago, pause %d at %u, their menu %d, loadout %d, screen %X", g_tick, i + 1,
+                                 g_have[i], l.on ? "" : " (through the host)", g_have[g_me], l.needs[g_me], l.on ? Ms() - l.lastHeard : -1.0, l.pauseOpen ? 1 : 0, l.pauseTick, l.menu ? 1 : 0, features::CustomiseOpen() ? 1 : 0, *reinterpret_cast<const uint32_t*>(0x617C18));
         }
         net::Waiting(ms, g_tick < 60);
         const bool esc = ms > 1000 && features::GameFocused() && features::KeyHeld(VK_ESCAPE);
-        if (esc && !escape) net::GoAlone("YOU PLAY ON ALONE", true);
+        if (esc && !escape) {
+            if (Links() < 2) net::GoAlone("YOU PLAY ON ALONE", true);
+            for (int i = 0; i < g_players; ++i)
+                if (Missing(i)) Lost(i, "THE HOST DIDN'T WAIT");
+        }
         if (ms > 1000) escape = esc;
         // Their mission is over and ours isn't: the games had drifted apart, and nothing more will come.
-        if (ms > 1500 && g_peerMenu) net::GoAlone("THE MISSION IS OVER FOR THE OTHER PLAYER - YOU PLAY ON ALONE", true);
-        // Not in this level yet: their PC loads (silent), or they are still in a menu (their packets go on).
-        if (Ms() - std::max(g_lastHeard, begun) > (g_heard ? 10000 : 120000)) net::GoAlone("NO ANSWER FROM THE OTHER PLAYER - YOU PLAY ON ALONE", true);
+        for (int i = 0; i < g_players; ++i)
+            if (ms > 1500 && g_links[i].menu && Missing(i)) Lost(i, "THE MISSION IS OVER FOR THE OTHER PLAYER - YOU PLAY ON ALONE");
+        // Not in this level yet: their PC loads (silent), or they are still in a menu (their packets go on). A guest hears the host
+        // alone, who sends on while he waits for somebody else.
+        for (int i = 0; i < g_players; ++i)
+            if (const Link& l = g_links[i]; l.on && Ms() - std::max(l.lastHeard, begun) > (l.heard ? 10000 : 120000)) Lost(i, "NO ANSWER FROM THE OTHER PLAYER - YOU PLAY ON ALONE");
     }
-    if (g_tick > 60 && ms > 3) ++g_waitedLong, g_waitedOnce |= ms > 15 && ms < 150;
+    if (g_tick > 60)
+        for (int i = 0; i < g_players; ++i)
+            if (waited[i] > 3) ++g_streams[i].waitedLong, g_streams[i].waitedOnce |= waited[i] > 15 && waited[i] < 150;
     if (g_tick > 60 && ms > 15) {   // whose fault? A break in their own clock too: their PC was busy. Only here: the line.
-        const bool broke = g_gapAt && Ms() - g_gapAt < 100;
-        dslog::Write("Net: frame %u, waited %.0f ms for the other PC: %s (their packets broke off for %d ms there, %.0f ms here), delay %d, theirs %d, ping %.0f", g_tick, ms,
-                     !broke ? "late, no break" : g_gapSent > 26 ? "it was busy" : "the line was late", broke ? g_gapSent : 0, broke ? g_gapHere : 0.0, g_want, g_peerWant, g_ping);
+        const Link& l = g_links[Hub() ? last : g_host];
+        const bool broke = l.gapAt && Ms() - l.gapAt < 100;
+        dslog::Write("Net: frame %u, waited %.0f ms for player %d: %s (packets broke off for %d ms there, %.0f ms here), delay %d, theirs %d, ping %.0f", g_tick, ms, last + 1,
+                     !broke ? "late, no break" : l.gapSent > 26 ? "it was busy" : "the line was late", broke ? l.gapSent : 0, broke ? l.gapHere : 0.0, g_want, g_wants[last], l.ping);
         if (framerec::Recording()) {
             char note[64];
             snprintf(note, sizeof note, "waited %.0f ms for the other PC", ms);
@@ -1039,6 +1459,11 @@ void Wait(int other) {
         }
     }
     if (g_tick > 60) ++g_waits, g_waited += ms, g_longest = std::max(g_longest, ms);
+}
+// The host's PC waits for its next frame: what comes in meanwhile goes on to the others at once (framecap.cpp).
+bool features::NetRelays() { return g_running && !g_alone && !g_menu && Hub() && g_players > 2; }
+void features::NetRelay() {
+    if (Receive()) Send();
 }
 
 // ---- the pause ----
@@ -1053,12 +1478,12 @@ void Vote() {
     static bool film = false;
     if (!Film()) {
         if (film) dslog::Write("Cutscene: over at frame %u", g_tick);
-        film = g_votes[0] = g_votes[1] = false;
+        film = false, memset(g_votes, 0, sizeof g_votes);
         return;
     }
     if (!film) dslog::Write("Cutscene: begins at frame %u", g_tick);
     film = true;
-    for (int p = 0; p < kMaxPlayers; ++p) {
+    for (int p = 0; p < g_players; ++p) {
         if (g_votes[p] || !(Bit(Current(p).button[0], kFilmAction) || (Current(p).cam & features::kSkipFilm))) continue;
         g_votes[p] = true;
         dslog::Write("Cutscene: player %d wants to skip it, frame %u", p + 1, g_tick);
@@ -1095,7 +1520,9 @@ void PauseKeys(Input& in) {   // the game's own pause and objectives screens sta
     in.pause = pause || fresh ? 1 : objectives ? 2 : 0;
 }
 void PauseTogether() {
-    const int mine = Current(g_me).pause, theirs = Current(1 - g_me).pause;
+    const int mine = Current(g_me).pause;
+    bool theirs = false;
+    for (int i = 0; i < g_players; ++i) theirs |= i != g_me && Current(i).pause;
     if ((!mine && !theirs) || g_tick < g_pauseAfter || *reinterpret_cast<uint32_t*>(0x617C18) != 0xE) return;
     void* sound = *reinterpret_cast<void**>(0x63C9AC);
     auto quiet = [sound](int on) { if (sound) reinterpret_cast<void(__thiscall*)(void*, int)>(0x55E000)(sound, on); };
@@ -1103,30 +1530,37 @@ void PauseTogether() {
     double sent = 0;
     int rounds = 0;
     bool quietLine = false;
-    dslog::Write("Pause: frame %u, asked for by %s", g_tick, mine && theirs ? "both players" : mine ? "this player" : "the other player");
+    dslog::Write("Pause: frame %u, asked for by %s", g_tick, mine && theirs ? "this player and another" : mine ? "this player" : "another player");
     g_pauseTick = g_tick, g_pauseOpen = mine != 0;
     stats::Save();
     quiet(1);
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);   // a PC that goes to sleep leaves the other one waiting
     pausemenu::Begin(mine);
     static const bool bot = testenv("DS_BOT") && features::ProbeTest();   // nobody there to close the menu
+    static const char* const hold = testenv("DS_HOLD");   // so many rounds instead of 25
+    static const int rest = hold ? atoi(hold) : 25;
     for (double round = Ms();; round = Ms()) {
         net::Pump();
+        if (g_open) steam::Frame();        // (an invited friend may come just now)
         reinterpret_cast<void(__cdecl*)()>(kPollInput)();
         click::NextFrame();
         if (!g_alone) {
-            Receive();
-            if (Ms() - sent > 20) sent = Ms(), Send();
+            if (Receive() || Ms() - sent > 20) sent = Ms(), Send();
         }
-        const bool here = g_peerPauseTick >= g_pauseTick, busy = !g_alone && (!here || (g_peerPauseTick == g_pauseTick && g_peerPauseOpen));
+        const bool here = !AnyLink([](const Link& l) { return l.pauseTick < g_pauseTick; });
+        const bool busy = !g_alone && (!here || AnyLink([](const Link& l) { return l.pauseTick == g_pauseTick && l.pauseOpen; }));
         const bool open = pausemenu::Round(busy && here);
         reinterpret_cast<void(__cdecl*)()>(kInputRead)();
-        g_pauseOpen = open && !(bot && ++rounds > 25);
+        g_pauseOpen = open && !(bot && ++rounds > rest);
         if (pausemenu::Left()) net::GoAlone("YOU LEFT - ESC OPENS THE MENU AGAIN", true);
         // A pause may last as long as it likes, whatever the line does meanwhile (until 0.25: 10 s of silence ended the game together). The
         // menu says so when nothing comes from the other PC, and its LEAVE ends the waiting. RESUME waits for the other PC too: the game
         // would go on for 10 s without it (asleep, say) and then end the game together.
-        const double silent = g_alone ? 0.0 : Ms() - std::max(g_lastHeard, begun);
+        // With more of them the host's RESUME leaves out whoever hasn't been heard for 10 s.
+        double silent = 0;
+        for (int i = 0; i < g_players; ++i)
+            if (!g_pauseOpen && Hub() && Links() > 1 && g_links[i].on && Ms() - std::max(g_links[i].lastHeard, begun) > 10000) Lost(i, "NO ANSWER FROM THE OTHER PLAYER - YOU PLAY ON ALONE");
+        if (!g_alone) AnyLink([&](const Link& l) { silent = std::max(silent, Ms() - std::max(l.lastHeard, begun)); return false; });
         if (!g_pauseOpen && !busy && silent < 1000 && (bot || pausemenu::Released())) break;
         if (silent > 3000 != quietLine) quietLine = !quietLine, dslog::Write("Pause: %s", quietLine ? "nothing has come from the other PC for 3 s" : "the other PC is heard again");
         pausemenu::NoAnswer(silent > 5000);
@@ -1181,14 +1615,19 @@ void Take(int delay) {
 }
 
 // Ahead of the other PC: its inputs come late and ours early. A little slower until both wait equally long.
-double features::NetPaceMs() { return g_running && !g_alone && g_heard && g_peerWant > g_want + 1 ? 0.4 : 0.0; }
+double features::NetPaceMs() {
+    int theirs = 0;   // the longest: whoever runs behind the others needs it, until they have waited a little (running later makes the own one longer: it stops by itself)
+    for (int i = 0; i < g_players; ++i)
+        if (i != g_me) theirs = std::max(theirs, g_wants[i]);
+    return g_running && !g_alone && theirs > g_want + 1 && AnyLink([](const Link& l) { return l.heard; }) ? 0.4 : 0.0;
+}
 
 // A player who starts as a prisoner (mission 1: Foley, soldier +0x284 bit 0x200: no enemy looks at him) is free when his cell
 // door opens. However he got out: 15 m from where he began he is free as well.
 void FreePrisoners() {
     static float from[kMaxPlayers][3];
     static bool held[kMaxPlayers];
-    if (g_tick < 2) held[0] = held[1] = false;
+    if (g_tick < 2) memset(held, 0, sizeof held);
     if (g_tick < 60 || g_levelPlayers < 2) return;
     for (int i = 0; i < kMaxPlayers; ++i) {
         auto* s = *reinterpret_cast<uint8_t**>(kBlocks + i * kBlockSize + 0x310);
@@ -1203,16 +1642,119 @@ void FreePrisoners() {
     }
 }
 
+// A seat without a player, in the frame his inputs begin to say so. His soldiers go to whoever has the fewest men (the first of them)
+// and follow him. The one he was playing is let go as the game does when a player takes over another man (0x44F030).
+// At a level's start the game gives the seats their men only after the opening: then again (Seats). Returns how many; mine: of them this PC's.
+int HandOver(int gone, int& mine) {
+    auto* block = reinterpret_cast<uint8_t*>(kBlocks + gone * kBlockSize);
+    auto owner = [](uint8_t* s) -> int& { return *reinterpret_cast<int*>(s + 0x2B00); };
+    auto lives = [](const uint8_t* s) { return *reinterpret_cast<const float*>(s + 0x54) > 0.0f; };
+    int men[kMaxPlayers] = {}, heir = -1, given = 0;
+    features::EachOfSquad([&](uint8_t* s) { if (lives(s) && owner(s) >= 0 && owner(s) < kMaxPlayers) ++men[owner(s)]; });
+    for (int i = 0; i < g_players; ++i)
+        if (!g_empty[i] && (heir < 0 || men[i] < men[heir])) heir = i;
+    if (auto* man = *reinterpret_cast<uint8_t**>(block + 0x310)) {
+        reinterpret_cast<void(__fastcall*)(uint8_t*)>(0x49E740)(man);
+        if (*reinterpret_cast<int*>(block + 0x318) == 1) reinterpret_cast<void(__thiscall*)(uint8_t*, int)>(0x44DC70)(block, 0), *reinterpret_cast<int*>(block + 0x364) = 0;
+        *reinterpret_cast<int*>(block + 0x314) = 0;
+        reinterpret_cast<void(__thiscall*)(uint8_t*, uint8_t*)>(0x44F260)(block, nullptr);
+    }
+    features::ForgetFreeCam(gone), features::CloseLoadout(gone);
+    if (heir < 0) return 0;
+    features::EachOfSquad([&](uint8_t* s) {
+        if (owner(s) != gone) return;
+        const int role = RoleOf(s), wish = role >= 0 && role < 4 ? g_owner[role] : 0xFF;   // (the host's choice, if that one is here)
+        const int to = wish < g_players && !g_empty[wish] ? wish : heir;
+        auto* leader = *reinterpret_cast<uint8_t**>(kBlocks + to * kBlockSize + 0x310);
+        owner(s) = to, ++given, mine += to == g_me;
+        if (leader && s != leader && lives(leader) && lives(s) && !*reinterpret_cast<uint32_t*>(s + 0x267C)) reinterpret_cast<int(__thiscall*)(uint8_t*, uint8_t*, int)>(0x425260)(leader, s, 0);
+    });
+    return given;
+}
+void LeaveSeat(int gone) {
+    int mine = 0;
+    const int given = HandOver(gone, mine);
+    dslog::Write("Net: frame %u: player %d's seat is empty, his %d soldiers are the others' now", g_tick, gone + 1, given);
+    if (!g_alone && !g_toldGone[gone])
+        net::notice = mine ? "A PLAYER LEFT - THEIR SOLDIERS ARE YOURS NOW" : "A PLAYER LEFT - THE OTHERS PLAY ON", net::noticeAt = GetTickCount64();
+    g_toldGone[gone] = true;
+}
+// Somebody new sits down, in the frame his own inputs begin. He takes over one of the squad as a player does who changes to another man
+// (0x44F030): the one this seat had, else one of whoever has the most, never a man somebody is playing, in a vehicle or dead. If there is none he
+// waits for one (Seats asks again twice a second).
+bool TakeMan(int who) {
+    auto* block = reinterpret_cast<uint8_t*>(kBlocks + who * kBlockSize);
+    auto owner = [](uint8_t* s) -> int& { return *reinterpret_cast<int*>(s + 0x2B00); };
+    int men[kMaxPlayers] = {}, best = 0, number = 0;
+    uint8_t* man = nullptr;
+    if (*reinterpret_cast<uint8_t* const*>(block + 0x310)) return true;
+    features::EachOfSquad([&](uint8_t* s) { if (*reinterpret_cast<const float*>(s + 0x54) > 0.0f && owner(s) >= 0 && owner(s) < kMaxPlayers) ++men[owner(s)]; });
+    for (int n = 1; n <= 4; ++n) {
+        auto* s = reinterpret_cast<uint8_t*(__cdecl*)(int)>(0x480890)(n);
+        if (!s || !(*reinterpret_cast<const float*>(s + 0x54) > 0.0f) || *reinterpret_cast<void* const*>(s + 0x267C)) continue;
+        bool played = false;
+        for (int i = 0; i < g_players; ++i) played |= *reinterpret_cast<uint8_t* const*>(kBlocks + i * kBlockSize + 0x310) == s;
+        if (played) continue;
+        const int role = RoleOf(s), from = owner(s), worth = 1 + (from >= 0 && from < kMaxPlayers ? men[from] : 0) + (role >= 0 && role < 4 && g_home[role] == who ? 10 : 0) + (from == who ? 100 : 0);
+        if (worth > best) best = worth, man = s, number = n;
+    }
+    if (!man) return false;
+    const int before = owner(man);
+    owner(man) = who;
+    reinterpret_cast<int(__thiscall*)(void*, int)>(0x44F030)(block, number);
+    const bool ok = *reinterpret_cast<uint8_t* const*>(block + 0x310) == man;
+    if (!ok) owner(man) = before;
+    dslog::Write("Net: frame %u: player %d %s soldier %d, player %d's until now", g_tick, who + 1, ok ? "takes over" : "can't take over", number, before + 1);
+    return ok;
+}
+bool g_wantsMan[kMaxPlayers] = {};
+void TakeSeat(int who) {
+    g_empty[who] = g_toldGone[who] = false;
+    if (who != g_me) ForgetReports(who);
+    const bool man = TakeMan(who);
+    g_wantsMan[who] = !man;
+    if (g_alone) return;
+    net::notice = who != g_me ? "A PLAYER JOINED THE GAME" : man ? "YOU ARE IN THE GAME NOW" : "YOU ARE IN - YOU GET A SOLDIER AS SOON AS ONE IS FREE", net::noticeAt = GetTickCount64();
+}
+void Seats() {
+    bool now[kMaxPlayers] = {};
+    if (g_tick <= 1) memset(g_wantsMan, 0, sizeof g_wantsMan);
+    for (int i = 0; i < g_players && !g_alone; ++i) {
+        if (g_empty[i] && !Current(i).gone) TakeSeat(i);
+        else if (g_wantsMan[i] && !g_empty[i] && g_tick % 30 == 0) g_wantsMan[i] = !TakeMan(i);
+    }
+    for (int i = 0; i < g_players; ++i) now[i] = !g_empty[i] && (g_alone ? i != g_me : Current(i).gone != 0);   // (alone: all of them at once)
+    for (int i = 0; i < g_players; ++i) g_empty[i] |= now[i];
+    for (int i = 0; i < g_players; ++i)
+        if (now[i]) g_wants[i] = 0, LeaveSeat(i);
+        else if (g_empty[i] && (g_tick % 30 == 0 || *reinterpret_cast<uint8_t* const*>(kBlocks + i * kBlockSize + 0x310))) {
+            int mine = 0;
+            if (const int given = HandOver(i, mine)) dslog::Write("Net: frame %u: free seat %d's %d soldiers go to the others", g_tick, i + 1, given);
+        }
+}
+
 // Before each frame: send ours, wait for theirs.
 // The failsafe. The host sees the difference (its Receive) and names a frame the other PC can't have reached: one it still needs the
-// host's keys for. There both note their state, and the second game gets the host's. Whatever still goes apart later: again.
+// host's keys for. There all note their state, and the guests' games get the host's, each asks for what it needs. Whatever still goes apart
+// later: again.
+bool Joining() {   // somebody is being let in: first that
+    for (int i = 0; i < g_players; ++i)
+        if (g_seatAt[i] && g_tick < g_seatAt[i] + 30) return true;
+    return false;
+}
 constexpr const char* kSplit = "THE TWO GAMES NO LONGER MATCH - RESTART THE MISSION TOGETHER", *kMended = "THE TWO GAMES DIFFERED - BACK IN STEP";
 void KeepTogether() {
     static const bool off = testenv("DS_NOMEND") != nullptr && features::ProbeTest();
+    if (!Live()) {   // the host's game is the one being replayed: nothing to put right, but what everybody forgets then
+        if (g_marks[g_tick % kKeep] & 1) features::ForgetTurretAim();
+        return;
+    }
     if (g_mendAt && g_tick == g_mendAt) {
+        g_mended = true;
         const bool ok = features::Mend(g_tick);
         features::ForgetTurretAim();   // (on both PCs in this frame)
-        g_checked = std::max(g_checked, g_tick), g_drifted = false;   // the checksums up to here are about the old state
+        for (Link& l : g_links) l.checked = std::max(l.checked, g_tick);
+        g_drifted = false;   // the checksums up to here are about the old state
         memset(g_hashTicks, 0, sizeof g_hashTicks);
         g_mendAt = 0;
         ++g_mends, g_mendsFailed = ok ? 0 : g_mendsFailed + 1;
@@ -1225,22 +1767,55 @@ void KeepTogether() {
     }
     // The host has only noted its state: how it went, the other PC tells later.
     if (const int news = g_me == 0 ? features::MendNews() : 0) {
-        dslog::Write("Mend: the other PC %s", news == 1 ? "is put right" : "can't be put right: its memory isn't laid out like this one's");
+        dslog::Write("Mend: the other PCs %s", news == 1 ? "are put right" : "can't all be put right: the memory isn't laid out like this one's");
         if (news == 2 || g_mends == 1) net::notice = news == 1 ? kMended : kSplit, net::noticeAt = GetTickCount64();
     }
     if (g_mends && g_tick > g_mendNext + 1800 && !g_drifted) g_mends = 0;
     static const int force = testenv("DS_MENDAT") && features::ProbeTest() ? atoi(testenv("DS_MENDAT")) : 0;   // tests: also without need
     if (force && g_me == 0 && static_cast<int>(g_tick) == force) g_mendAt = g_have[0] + 1;
-    if (g_me == 0 && g_drifted && !g_mendAt && !off && !features::MendHopeless() && g_tick >= g_mendNext && g_tick > 10) g_mendAt = g_have[0] + 1;
+    if (g_me == 0 && g_drifted && !g_mendAt && !off && !features::MendHopeless() && g_tick >= g_mendNext && g_tick > 10 && !Joining()) g_mendAt = g_have[0] + 1;
 }
 
-bool features::FilmSkipped() { return g_alone ? g_me >= 0 && g_votes[g_me] : g_votes[0] && g_votes[1]; }
+// This frame goes on the tape: marks, who is let in, and what everybody did.
+void Record() {
+    static Input last[kMaxPlayers];
+    if (g_tick == 1) memset(last, 0, sizeof last);
+    uint8_t out[6 + kMaxPlayers * kMostPacked];
+    int n = 1;
+    out[0] = g_mended ? 1 : 0;
+    if (g_letIn >= 0) out[0] |= 2, out[1] = static_cast<uint8_t>(g_letIn), memcpy(out + 2, &g_seatAt[g_letIn], 4), n = 6, g_letIn = -1;
+    for (int i = 0; i < g_players; ++i) n += Pack(out + n, g_inputs[i][g_tick % kKeep], last[i]), last[i] = g_inputs[i][g_tick % kKeep];
+    net::TapeAdd(out, n);
+}
+// The host, at the end of a frame: a line to him, and the frame from which his own keys count: later than anything filled in for him yet.
+void LetIn() {
+    if (g_open && g_tick % 300 == 0) net::Sweep();
+    const int seat = g_admit;
+    if (seat < 0 || g_mendAt || g_alone) return;
+    g_admit = -1;
+    sockaddr_in at{};
+    if (!g_left[seat] || g_links[seat].on || !net::ComerAt(seat, at)) return;
+    Link& l = g_links[seat];
+    l = Link{}, l.on = l.heard = true, l.to = at, l.lastHeard = Ms(), l.pauseTick = g_pauseTick;
+    g_left[seat] = false, g_seatAt[seat] = std::max(g_have[seat], g_have[g_me]) + 60, g_letIn = seat;
+    ForgetReports(seat);
+    dslog::Write("Net: frame %u: player %d has nearly caught up, his keys count from frame %u on", g_tick, seat + 1, g_seatAt[seat]);
+}
+
+int Votes() {
+    int n = 0;
+    for (int i = 0; i < g_players; ++i) n += g_votes[i] && !g_empty[i];
+    return n;
+}
+int Seated() { return g_players - static_cast<int>(std::count(g_empty, g_empty + g_players, true)); }
+bool features::FilmSkipped() { return g_alone ? g_me >= 0 && g_votes[g_me] : g_players && Votes() == Seated(); }
 const char* features::FilmVote() {
     if (!g_running || g_menu || !Film() || g_me < 0 || features::FilmSkipped()) return nullptr;
     static char text[96];
-    if (g_votes[g_me]) return "1 OF 2   WAITING FOR THE OTHER PLAYER";
-    const bool asked = !g_alone && g_votes[1 - g_me];
-    snprintf(text, sizeof text, asked ? "1 OF 2   PRESS %s TO SKIP TOO" : "PRESS %s TO SKIP", features::KeyText("skip"));
+    const int votes = Votes();
+    if (g_votes[g_me]) snprintf(text, sizeof text, "%d OF %d   WAITING FOR THE OTHER PLAYER%s", votes, Seated(), Seated() > 2 ? "S" : "");
+    else if (!g_alone && votes) snprintf(text, sizeof text, "%d OF %d   PRESS %s TO SKIP TOO", votes, Seated(), features::KeyText("skip"));
+    else snprintf(text, sizeof text, "PRESS %s TO SKIP", features::KeyText("skip"));
     return text;
 }
 void features::NetFrame(uint32_t hash, bool hashed) {
@@ -1259,6 +1834,10 @@ void features::NetFrame(uint32_t hash, bool hashed) {
     g_menu = g_inGame && !inGame && (g_over || g_alone);
     if (g_menu) {
         g_lastMenu = *reinterpret_cast<uint32_t*>(0x617C18);
+        if (g_catch && !g_alone) {   // the mission is over, and he had not arrived: again with the next one
+            if (Live()) CaughtUp();
+            else return g_alone = true, net::ToMenu(nullptr, true);
+        }
         if (!g_alone) Send(), Receive();
         return;
     }
@@ -1266,7 +1845,13 @@ void features::NetFrame(uint32_t hash, bool hashed) {
     if (!g_alone) *reinterpret_cast<uint32_t*>(0x61079C) = 0;   // no pause menu: it would stop one PC only
     if (hashed) g_hashTick = g_tick, g_hashes[g_tick % kKeep] = hash, g_hashTicks[g_tick % kKeep] = g_tick;
     ++g_tick;
+    g_mended = false, CountNoticers();
+    if (g_catch && !g_alone) CatchUp();
     if (g_tick == 3 && !g_alone) features::MendBegin();
+#ifndef DS_DIST
+    static const bool survey = testenv("DS_SURVEY") && features::ProbeTest();
+    if (survey && (g_tick == 3 || g_tick % 900 == 0)) features::MendSurvey(g_tick);
+#endif
     if (!g_alone) KeepTogether();
     FreePrisoners();
     // Tests: DS_BANG=<frames>: again and again both players hold a new rocket launcher or grenades (in turn), and people to hit stand near.
@@ -1298,7 +1883,7 @@ void features::NetFrame(uint32_t hash, bool hashed) {
             }
             if (s && g_tick > 300 && g_tick % 40 == 0) {   // the game's own "next man to aim at", which beats like a heart
                 *reinterpret_cast<int*>(block + 0x378) = 1;
-                if (auto* mate = *reinterpret_cast<uint8_t**>(kBlocks + (1 - i) * kBlockSize + 0x310)) {   // (the other player stands in for two enemies)
+                if (auto* mate = *reinterpret_cast<uint8_t**>(kBlocks + (i + 1) % std::max(g_levelPlayers, 1) * kBlockSize + 0x310)) {   // (the other player stands in for two enemies)
                     uint8_t aim[0x48], now[0x70];
                     memcpy(aim, s + 0x290, sizeof aim), memcpy(now, s + 0x255C, sizeof now);
                     memset(s + 0x290, 0, sizeof aim), *reinterpret_cast<uint8_t**>(s + 0x290) = mate, *reinterpret_cast<uint8_t**>(s + 0x255C) = s;
@@ -1308,36 +1893,62 @@ void features::NetFrame(uint32_t hash, bool hashed) {
             }
             if (s && g_tick >= 300) *reinterpret_cast<int*>(block + 0x364) = g_tick >= 300u + 400 * i && g_tick <= 1100u + 400 * i;
         }
-    const int other = 1 - g_me;
     static const bool aimTest = testenv("DS_STILL") != nullptr;
     if (aimTest && features::ProbeTest() && g_tick >= 480) *reinterpret_cast<int*>(kBlocks + kBlockSize + 0x364) = 1;   // player 2 aims
-    Take(g_alone ? 0 : g_want);
-    if (!g_alone) {
-        Send();
-        Receive();
-        g_inHand += static_cast<int>(g_have[other]) - 1 - static_cast<int>(g_tick);
-        ++g_inHandNow[std::clamp(static_cast<int>(g_have[other]) - 1 - static_cast<int>(g_tick), 0, kReportFrames - 1)];
-        if (g_tick > 60) g_spare = std::min(g_spare, static_cast<int>(g_have[other]) - 1 - static_cast<int>(g_tick));
-        if (g_have[other] <= g_tick && !g_alone) Wait(other);
+    if (g_alone || Links() == 0) Take(0);
+    else if (Live() && (!g_catch || g_tick + g_want >= g_seatAt[g_me])) Take(g_want);
+    FillSeats();
+    if (!g_alone && Live()) {
+        if (g_players > 2) Receive(), Send();   // (the host passes on what has just come)
+        else Send(), Receive();
+        int least = kKeep;
+        for (int i = 0; i < g_players; ++i) {
+            if (i == g_me) continue;
+            const int hand = static_cast<int>(g_have[i]) - 1 - static_cast<int>(g_tick);
+            least = std::min(least, hand);
+            ++g_streams[i].inHandNow[std::clamp(hand, 0, kReportFrames - 1)];
+            if (g_tick > 60) g_streams[i].spare = std::min(g_streams[i].spare, hand);
+        }
+        g_inHand += least;
+        if (least < 0 && !g_alone) Wait();
         if (g_tick > 60 && g_tick % kReportFrames == 0) {
-            g_sentSpare = static_cast<int8_t>(std::clamp(g_spare, -100, 100)), g_sentLate = g_waitedLong == 1 && g_waitedOnce ? kSingle : static_cast<uint8_t>(std::min(g_waitedLong, kSingle - 1));
-            int calm = 0;
-            for (int n = g_inHandNow[0]; n <= 5 && calm < kReportFrames - 1; n += g_inHandNow[++calm]) {}
-            g_sentCalm = static_cast<int8_t>(calm), memset(g_inHandNow, 0, sizeof g_inHandNow);
-            ++g_report, g_spare = 127, g_waitedLong = 0, g_waitedOnce = false;
+            g_report = static_cast<uint8_t>(g_tick / kReportFrames - 2);
+            for (int i = 0; i < g_players; ++i) {
+                if (i == g_me) continue;
+                Stream& s = g_streams[i];
+                int calm = 0;
+                for (int n = s.inHandNow[0]; n <= 5 && calm < kReportFrames - 1; n += s.inHandNow[++calm]) {}
+                g_reports[g_me][i] = {g_report, s.waitedLong == 1 && s.waitedOnce ? kSingle : static_cast<uint8_t>(std::min(s.waitedLong, kSingle - 1)),
+                                      static_cast<int8_t>(std::clamp(s.spare, -100, 100)), static_cast<int8_t>(calm)};
+                s = Stream{};
+            }
         }
     }
     if (g_alone)
-        while (g_have[other] <= g_tick) memset(&g_inputs[other][g_have[other]++ % kKeep], 0, sizeof(Input));
+        for (int i = 0; i < g_players; ++i)
+            while (i != g_me && g_have[i] <= g_tick) memset(&g_inputs[i][g_have[i] % kKeep], 0, sizeof(Input)), g_inputs[i][g_have[i]++ % kKeep].gone = 1;
+    if (net::TapeRuns() && !g_alone) Record();
     Fault();
+    Seats();
     if (g_haveLooks) TakeLooks();
-    if (!g_alone) PauseTogether();
+    if (!g_alone && Live()) PauseTogether();
+    else if (!g_alone && g_tick >= g_pauseAfter && *reinterpret_cast<uint32_t*>(0x617C18) == 0xE)
+        for (int i = 0; i < g_players; ++i)
+            if (Current(i).pause) g_pauseTick = g_tick, g_pauseAfter = g_tick + kMostDelay + 1;   // (they stood still here, as PauseTogether has it)
+    LetIn();
+    if (g_catch && !g_alone && g_seatAt[g_me] && g_tick >= g_seatAt[g_me]) CaughtUp();
     Vote();
     HeardFrom(Current(0).talk);
-    if (g_tick % 600 == 0)
-        dslog::Write("Net: frame %u, delay %d (theirs %d), checked to %u%s, waited %u times, %.1f ms on average, %.1f at most, dropped %u, %.1f frames in hand, cushion %d", g_tick, g_want, g_peerWant, g_checked, g_drifted ? " DIFFERENT" : ", same", g_waits,
-                     g_waits ? g_waited / g_waits : 0.0, g_longest, g_dropped, g_inHand / 600.0, g_cushion),
-            g_waits = g_inHand = 0, g_waited = g_longest = 0;
+    if (g_tick % 600 == 0) {
+        char theirs[32] = "";
+        for (int i = 0; i < g_players; ++i)
+            if (i != g_me) snprintf(theirs + strlen(theirs), sizeof theirs - strlen(theirs), " %d", g_wants[i]);
+        uint32_t checked = ~0u;
+        AnyLink([&](const Link& l) { checked = std::min(checked, l.checked); return false; });
+        dslog::Write("Net: frame %u, delay %d (theirs%s), checked to %u%s, waited %u times, %.1f ms on average, %.1f at most, dropped %u, %.1f frames in hand, cushion %d, sent %.0f KB a second", g_tick, g_want, theirs, checked, g_drifted ? " DIFFERENT" : ", same", g_waits,
+                     g_waits ? g_waited / g_waits : 0.0, g_longest, g_dropped, g_inHand / 600.0, g_cushion, g_sentBytes / 1024.0 / 10);
+        g_waits = g_inHand = 0, g_waited = g_longest = 0, g_sentBytes = 0;
+    }
 }
 
 // The missions' own "is this key down?" (script API +0x318, DirectInput code): the host's keys on both PCs.
@@ -1429,6 +2040,7 @@ int Whose() {
     }
     return -1;
 }
+bool Others(int player) { return player >= 0 && player != g_me; }
 bool TellSounds() { static const bool on = testenv("DS_FLAT") != nullptr; return on; }
 // The second way to play a sound at the ear (0x55DE60: sound, number): clicks, changing weapons and men, the thump of taking aim at
 // somebody (0x710), the tones of a missile's sight.
@@ -1440,8 +2052,8 @@ int __fastcall PlayFlat(uint8_t* sound, void*, void* bank, int id) {
     if (Together() && g_me >= 0) {
         const bool both = from == 0x424632 || from == 0x481A0E;
         const int known = both ? -1 : Whose(), whose = known >= 0 || both || from == 0x4D1EDB || from == 0x4D1EFA ? known : g_turn;
-        if (TellSounds()) dslog::Write("Flat2 sound: frame %u, from %X, id %d, player %d (%s), %s", g_tick, from, id, whose + 1, known >= 0 ? "known" : whose < 0 ? "both" : "keys", whose == 1 - g_me ? "not played" : "played");
-        if (whose == 1 - g_me) return 0;
+        if (TellSounds()) dslog::Write("Flat2 sound: frame %u, from %X, id %d, player %d (%s), %s", g_tick, from, id, whose + 1, known >= 0 ? "known" : whose < 0 ? "both" : "keys", Others(whose) ? "not played" : "played");
+        if (Others(whose)) return 0;
     }
     if (!bank || !*reinterpret_cast<const uint32_t*>(sound + 0x12E0)) return 0;
     const int what = reinterpret_cast<int(__thiscall*)(void*, int)>(0x560A00)(bank, id);
@@ -1453,10 +2065,10 @@ constexpr uint32_t kLoop = 0x560060, kHeartSites[] = {0x44D783, 0x44F822};
 int __fastcall Heart(void* sound, void*, void* bank, int id, const float* at, uint32_t range) {
     if (Together() && g_me >= 0) {
         const int whose = PlayerOf(reinterpret_cast<uint8_t*>(g_regs[1]));
-        static int told[2] = {-1000, -1000};
-        if (TellSounds() && whose >= 0 && static_cast<int>(g_tick) > told[whose] + 60) dslog::Write("Heart: frame %u, player %d, %s", g_tick, whose + 1, whose == 1 - g_me ? "not played" : "played");
+        static int told[kMaxPlayers] = {-1000, -1000, -1000, -1000};
+        if (TellSounds() && whose >= 0 && static_cast<int>(g_tick) > told[whose] + 60) dslog::Write("Heart: frame %u, player %d, %s", g_tick, whose + 1, Others(whose) ? "not played" : "played");
         if (whose >= 0) told[whose] = g_tick;
-        if (whose == 1 - g_me) return 0;
+        if (Others(whose)) return 0;
     }
     return reinterpret_cast<int(__thiscall*)(void*, void*, int, const float*, uint32_t)>(kLoop)(sound, bank, id, at, range);
 }
@@ -1465,23 +2077,23 @@ constexpr uint32_t kShow = 0x4D33A0, kPickedSite = 0x432160;
 void __fastcall Picked(void* view, void*, const char* text, int ms) {
     if (Together() && g_me >= 0) {
         const int whose = Whose();
-        if (TellSounds()) dslog::Write("Picked up: frame %u, player %d, %s: %s", g_tick, whose + 1, whose == 1 - g_me ? "not shown" : "shown", text);
-        if (whose == 1 - g_me) return;
+        if (TellSounds()) dslog::Write("Picked up: frame %u, player %d, %s: %s", g_tick, whose + 1, Others(whose) ? "not shown" : "shown", text);
+        if (Others(whose)) return;
     }
     reinterpret_cast<void(__thiscall*)(void*, const char*, int)>(kShow)(view, text, ms);
 }
-// The sights of one player (0x48B990: player's block). The game has one clock for its tones (0x61842C which, 0x618430 when): player 2
-// gets his own, or whoever is drawn first would take the other one's.
+// The sights of one player (0x48B990: player's block). The game has one clock for its tones (0x61842C which, 0x618430 when): players 2
+// to 4 get their own, or whoever is drawn first would take the other one's.
 int __cdecl Scope(uint8_t* block) {
     auto draw = reinterpret_cast<int(__cdecl*)(uint8_t*)>(kScope);
     const int player = PlayerOf(block);
     if (!Together() || player < 0) return draw(block);
-    static uint32_t second[2] = {0, 0};
+    static uint32_t own[kMaxPlayers][2] = {};
     auto* beat = reinterpret_cast<uint32_t*>(kBeat);
     g_scope = player;
-    if (player) std::swap(beat[0], second[0]), std::swap(beat[1], second[1]);
+    if (player) std::swap(beat[0], own[player][0]), std::swap(beat[1], own[player][1]);
     const int r = draw(block);
-    if (player) std::swap(beat[0], second[0]), std::swap(beat[1], second[1]);
+    if (player) std::swap(beat[0], own[player][0]), std::swap(beat[1], own[player][1]);
     g_scope = -1;
     return r;
 }
@@ -1500,12 +2112,16 @@ int __fastcall Play(uint8_t* sound, void*, void* bank, int id, const float* at, 
     if (at && TellSounds() && Together())
         if (const int whose = Whose(); whose >= 0) dslog::Write("Placed sound: frame %u, from %X, id %d, range %.0f, player %d", g_tick, from, id, *reinterpret_cast<const float*>(&range), whose + 1);
     if (!at && Together() && g_me >= 0 && !(from > 0x4843D0 && from < 0x485600)) {
-        auto* block = reinterpret_cast<uint8_t*>(kBlocks + (1 - g_me) * kBlockSize);
-        auto* man = *reinterpret_cast<uint8_t**>(block + 0x310);
-        for (int n = 1; owner && n <= 4; ++n)   // the second man of the other player speaks from where he stands as well
-            if (auto* mate = reinterpret_cast<uint8_t*(__cdecl*)(int)>(kSoldier)(n); mate && *reinterpret_cast<const uint32_t*>(mate + 0x4C) == owner &&
-                *reinterpret_cast<const int*>(mate + 0x2B00) == *reinterpret_cast<const int*>(block + 0x3C0)) man = mate;
-        const bool his = owner ? man && *reinterpret_cast<const uint32_t*>(man + 0x4C) == owner : (Whose() >= 0 ? Whose() : g_turn) == 1 - g_me;
+        uint8_t* man = nullptr;                 // another player's soldier who makes it
+        for (int p = 0; owner && p < g_players; ++p) {
+            if (p == g_me) continue;
+            auto* block = reinterpret_cast<uint8_t*>(kBlocks + p * kBlockSize);
+            if (auto* now = *reinterpret_cast<uint8_t**>(block + 0x310); now && *reinterpret_cast<const uint32_t*>(now + 0x4C) == owner) man = now;
+            for (int n = 1; n <= 4; ++n)        // the second man of another player speaks from where he stands as well
+                if (auto* mate = reinterpret_cast<uint8_t*(__cdecl*)(int)>(kSoldier)(n); mate && *reinterpret_cast<const uint32_t*>(mate + 0x4C) == owner &&
+                    *reinterpret_cast<const int*>(mate + 0x2B00) == *reinterpret_cast<const int*>(block + 0x3C0)) man = mate;
+        }
+        const bool his = owner ? man != nullptr : Others(Whose() >= 0 ? Whose() : g_turn);
         static const bool tell = testenv("DS_FLAT") != nullptr;
         if (tell) dslog::Write("Flat sound: frame %u, from %X, id %d, owner %X, player %d's keys last, %s", g_tick, from, id, owner, g_turn + 1, !his ? "own" : owner ? "his, placed" : "his, not played");
         if (his && !owner) return 0;
@@ -1520,7 +2136,7 @@ int __fastcall Play(uint8_t* sound, void*, void* bank, int id, const float* at, 
     // The game keeps one channel (9) for "the player's" shots, so they are heard when all others are busy. Online both players'
     // guns took it: whoever fired first kept it, and the other's shots went missing in a big fight. Here it is this PC's player's.
     static const bool shared = testenv("DS_OLDCHANNEL") != nullptr;
-    if (from == 0x4A1D93 && !shared && Together() && g_me >= 0 && Whose() == 1 - g_me) sound[0x12E8] = 0;
+    if (from == 0x4A1D93 && !shared && Together() && g_me >= 0 && Others(Whose())) sound[0x12E8] = 0;
     const int what = reinterpret_cast<int(__thiscall*)(void*, int)>(0x560A00)(bank, id);
     if (TellSounds() && from == 0x4A1D93 && Together()) {   // tests: how full is it, and does the shot get a channel?
         const auto* channel = *reinterpret_cast<const uint8_t* const*>(sound + 0x34);
@@ -1650,6 +2266,7 @@ bool InstallButton() {
     static bool done = false;
     if (done) return true;
     if (!InstallButtonHook()) return false;
+    if (!InstallSoldiers()) dslog::Write("[fail] Net: the soldiers' set-up not recognised");
     done = true;
     for (uint32_t site : kDrawSites)
         if (!patch::HookCall(site, reinterpret_cast<const void*>(&DrawOne), kDrawOne)) dslog::Write("[fail] Net: drawing call at %X not recognised", site);

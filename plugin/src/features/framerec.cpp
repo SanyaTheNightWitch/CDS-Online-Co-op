@@ -152,6 +152,7 @@ void CsvText(std::string& out, const std::string& s) {
 
 using RenderFn = void(__cdecl*)(int);
 void __cdecl RenderLoop(int a) {
+    features::DrawNothing(features::NetBlind());
     if (!g_on) return reinterpret_cast<RenderFn>(kRenderLoop)(a);
     const double t0 = framerec::Now();
     const double presentBefore = g_cur.present + g_cur.vblank;

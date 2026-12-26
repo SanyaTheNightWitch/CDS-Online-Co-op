@@ -75,9 +75,9 @@ struct Cam {
     bool flying, down, space, arrived;
     float eye[3], angles[3];
     DWORD failed;          // when a teleport last found no place (only drawn)
-} g_cams[2] = {};
+} g_cams[4] = {};
 bool Linked() { return features::NetPlayers() >= 2; }
-bool AnyFlying() { return g_cams[0].flying || g_cams[1].flying; }
+bool AnyFlying() { return g_cams[0].flying || g_cams[1].flying || g_cams[2].flying || g_cams[3].flying; }
 
 bool Focused() { return GetForegroundWindow() == Global<HWND>(kGameWindow); }
 bool Key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -338,7 +338,7 @@ int Fault(EXCEPTION_POINTERS* e) {
 // at 2, no zone was ever found and nowhere was there room for a vehicle.) Both PCs start from the same soldier.
 void CollectFrom(uint8_t* other) {
     g_zones.clear(), g_zonesDirty = true;
-    for (int p = 0; p < 2 && g_zones.empty(); ++p)
+    for (int p = 0; p < 4 && g_zones.empty(); ++p)
         if (uint8_t* soldier = Global<uint8_t*>(kBlock0 + p * 0x478 + 0x310)) CollectZones(At<uint8_t*>(soldier, 0x1C));
     if (g_zones.empty() && other) CollectZones(At<uint8_t*>(other, 0x1C));
 }
@@ -458,7 +458,7 @@ const char* Room(int self, const Vec& from, float x, float z, float heading, flo
 
 int PlayerArgument(lua_State* L) {
     const int player = static_cast<int>(luaL_optinteger(L, 1, 0));
-    luaL_argcheck(L, player >= 0 && player < 2, 1, "player 0 or 1 expected");
+    luaL_argcheck(L, player >= 0 && player < 4, 1, "player 0 to 3 expected");
     return player;
 }
 // game.free_camera([player]): is player 1 (0) or online player 2 (1) flying it?
@@ -612,7 +612,7 @@ void features::RegisterFreeCamFunctions(lua_State* L) {
     }
 }
 
-bool features::Flying(int player) { return Linked() && player >= 0 && player < 2 && g_cams[player].flying; }
+bool features::Flying(int player) { return Linked() && player >= 0 && player < 4 && g_cams[player].flying; }
 bool features::NetHandsOff(int player) { return Flying(player) || (Linked() && CustomiseOpen()); }
 bool features::HudUnseen() { return Linked() && (Flying(NetPlayer()) || LoadoutOf(NetPlayer())); }
 
@@ -657,7 +657,8 @@ void features::ReadFreeCam(uint16_t& keys, int8_t& side, int8_t& ahead, float& t
     side = percent(x), ahead = percent(y);
 }
 
-void features::ForgetFreeCams() { g_cams[0] = g_cams[1] = {}; }
+void features::ForgetFreeCams() { for (Cam& c : g_cams) c = {}; }
+void features::ForgetFreeCam(int player) { g_cams[player] = {}; }
 
 void FlyOnline(int player) {
     Cam& c = g_cams[player];
@@ -718,7 +719,7 @@ bool features::HudHidden() { return !Linked() && (g_flying || CustomiseHidesHud(
 
 void features::OnFrameFreeCam() {
     if (NetPlayers()) {
-        for (int i = 0; i < 2; ++i) FlyOnline(i);
+        for (int i = 0; i < NetPlayers(); ++i) FlyOnline(i);
         return;
     }
     if (g_flying && (!InMission() || Mode() != 3)) Detach(false);   // level ended / camera switched back elsewhere

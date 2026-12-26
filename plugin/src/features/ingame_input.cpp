@@ -243,7 +243,7 @@ void __fastcall ActionPrompt(uint8_t* block) {
     reinterpret_cast<void(__fastcall*)(uint8_t*)>(kActionPrompt)(block);
     g_promptHidden = false;
     if (unseen) features::ShowDrawing(true);
-    if (other && !features::HudUnseen()) features::DrawPartner(block);
+    if (other && !features::HudUnseen()) features::DrawPartner(block, g_promptPlayer - (g_promptPlayer > features::NetPlayer()));
     g_promptPlayer = 0;
 }
 constexpr uint32_t kActionControl = 2;

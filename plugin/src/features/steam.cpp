@@ -1,8 +1,8 @@
 // Steam for the online co-op. The game itself knows nothing of Steam, so this uses Valve's steam_api.dll (from the Steamworks SDK,
 // in the DesertStormMod folder) under the game's own number: friends see the game's name, and an invite starts the game.
 //
-// The host opens a lobby for two that friends can be invited to. Who accepts gets the lobby's number: from Steam directly while the
-// game runs, or with "+connect_lobby <number>" when Steam starts it. In the lobby the two learn each other's account, and from there on
+// The host opens a lobby for four that friends can be invited to. Who accepts gets the lobby's number: from Steam directly while the
+// game runs, or with "+connect_lobby <number>" when Steam starts it. In the lobby they learn each other's accounts, and from there on
 // the same packets as with an address go through Steam (ISteamNetworkingMessages): no address, no open port.
 //
 // Without Steam, or without the file, everything else works as before.
@@ -37,7 +37,7 @@ enum { kLobbyJoinRequested = 333, kLobbyEnter = 504, kLobbyCreated = 513, kCallC
     X(void*, SteamUser_v023, ()) X(uint64_t, ISteamUser_GetSteamID, (void*))                                          \
     X(void*, SteamFriends_v018, ()) X(int, ISteamFriends_GetFriendCount, (void*, int))                               \
     X(uint64_t, ISteamFriends_GetFriendByIndex, (void*, int, int)) X(int, ISteamFriends_GetFriendPersonaState, (void*, uint64_t)) \
-    X(const char*, ISteamFriends_GetFriendPersonaName, (void*, uint64_t))                                             \
+    X(const char*, ISteamFriends_GetFriendPersonaName, (void*, uint64_t)) X(const char*, ISteamFriends_GetPersonaName, (void*)) \
     X(bool, ISteamFriends_GetFriendGamePlayed, (void*, uint64_t, void*))                                              \
     X(void*, SteamMatchmaking_v009, ()) X(uint64_t, ISteamMatchmaking_CreateLobby, (void*, int, int))                 \
     X(uint64_t, ISteamMatchmaking_JoinLobby, (void*, uint64_t)) X(void, ISteamMatchmaking_LeaveLobby, (void*, uint64_t)) \
@@ -62,7 +62,15 @@ bool g_on = false;
 const char* g_why = "STEAM ISN'T RUNNING";
 int g_pipe = 0;
 void *g_user = nullptr, *g_friends = nullptr, *g_match = nullptr, *g_talk = nullptr;
-uint64_t g_me = 0, g_lobby = 0, g_accepted = 0, g_creating = 0, g_entering = 0, g_other = 0;   // g_other: the account packets go to
+uint64_t g_me = 0, g_lobby = 0, g_accepted = 0, g_creating = 0, g_entering = 0, g_host = 0;   // g_host: of the lobby this PC was invited to
+struct Talking { uint64_t id; int was = -1, seconds = 0; bool relayed = false; };
+std::vector<Talking> g_talking;        // the accounts packets go to
+Talking& With(uint64_t id) {
+    for (Talking& t : g_talking)
+        if (t.id == id) return t;
+    return g_talking.emplace_back(Talking{id});
+}
+bool Known(uint64_t id) { return std::any_of(g_talking.begin(), g_talking.end(), [id](const Talking& t) { return t.id == id; }); }
 steam::Joining g_joining = steam::Joining::No;
 
 bool Load() {
@@ -96,7 +104,7 @@ void SelfTest() {
     Identity who;
     who.id = g_me;
     static uint8_t out[1500], in[2048];
-    g_self = true, g_other = g_me;
+    g_self = true, With(g_me);
     for (int i = 0; i < 1500; ++i) out[i] = static_cast<uint8_t>(i * 7);
     dslog::Write("Steam test: %d friends online, %d in the lobby, the owner is %s", static_cast<int>(steam::Friends().size()), api.ISteamMatchmaking_GetNumLobbyMembers(g_match, g_lobby),
                  api.ISteamMatchmaking_GetLobbyOwner(g_match, g_lobby) == g_me ? "this account" : "somebody else");
@@ -108,7 +116,7 @@ void SelfTest() {
         while (const int n = steam::Receive(in, sizeof in, from)) ++came, good += !memcmp(in, out, n) && steam::Is(from) && (kPerson | from.sin_addr.s_addr) == g_me;
         Sleep(5);
     }
-    g_other = 0, g_self = false;
+    g_talking.clear(), g_self = false;
     dslog::Write("Steam test: 300 packets to this account: %d came, %d right (last result %d)", came, good, last);
 }
 #endif
@@ -127,32 +135,41 @@ void Entered(const uint8_t* p, bool failed) {
     memcpy(&lobby, p, 8), memcpy(&answer, p + 16, 4);
     g_joining = steam::Joining::Failed;
     if (failed || answer != 1) return dslog::Write("Steam: the lobby can't be entered (%u)", answer);
-    g_lobby = lobby, g_other = api.ISteamMatchmaking_GetLobbyOwner(g_match, lobby);
-    if (g_other == g_me || g_other >> 32 != kPerson >> 32) return dslog::Write("Steam: the host has left the lobby"), steam::Leave();
+    g_lobby = lobby, g_host = api.ISteamMatchmaking_GetLobbyOwner(g_match, lobby);
+    if (g_host == g_me || g_host >> 32 != kPerson >> 32) return g_host = 0, dslog::Write("Steam: the host has left the lobby"), steam::Leave();
+    With(g_host);
     g_joining = steam::Joining::Done;
     dslog::Write("Steam: in the host's lobby");
 }
-bool g_relayed = false;
-// How the line to the other player is, for the log: when it changes, and every 15 s.
+// How the line to each of the others is, for the log: when it changes, and every 15 s.
 void Line() {
     static DWORD at = 0;
-    static int was = -1;
-    if (!g_other || steam::Ticks() - at < 1000) return;
-    static int seconds = 0;
+    if (steam::Ticks() - at < 1000) return;
     at = steam::Ticks();
-    Identity who;
-    who.id = g_other;
-    uint8_t info[1024] = {}, now[512] = {};                         // SteamNetConnectionInfo_t (flags at 440), SteamNetConnectionRealTimeStatus_t
-    const int state = api.ISteamNetworkingMessages_GetSessionConnectionInfo(g_talk, who, info, now);
-    int ping = 0, flags = 0, reason = 0;
-    float v[6] = {};
-    memcpy(&reason, info + 180, 4), memcpy(&flags, info + 440, 4), memcpy(&ping, now + 4, 4), memcpy(v, now + 8, sizeof v);
-    if (state == was && ++seconds % 15) return;
-    g_relayed = (flags & 16) != 0;
-    static const char* const kStates[] = {"none", "connecting", "finding a way", "connected", "closed by the other side", "problem here"};
-    dslog::Write("Steam: line %s, ping %d ms, %s, arrives %.0f%% here, %.0f%% there, %.0f packets/s (%.0f KB/s) out, %.0f (%.0f KB/s) in%s%.127s", state >= 0 && state < 6 ? kStates[state] : "?", ping,
-                 flags & 16 ? "by way of Steam's relays" : "direct", v[0] * 100, v[1] * 100, v[2], v[3] / 1024, v[4], v[5] / 1024, reason ? ", " : "", reason ? reinterpret_cast<const char*>(info + 184) : "");
-    was = state;
+    for (Talking& t : g_talking) {
+        Identity who;
+        who.id = t.id;
+        uint8_t info[1024] = {}, now[512] = {};                     // SteamNetConnectionInfo_t (flags at 440), SteamNetConnectionRealTimeStatus_t
+        const int state = api.ISteamNetworkingMessages_GetSessionConnectionInfo(g_talk, who, info, now);
+        int ping = 0, flags = 0, reason = 0;
+        float v[6] = {};
+        memcpy(&reason, info + 180, 4), memcpy(&flags, info + 440, 4), memcpy(&ping, now + 4, 4), memcpy(v, now + 8, sizeof v);
+        if (state == t.was && ++t.seconds % 15) continue;
+        t.relayed = (flags & 16) != 0;
+        static const char* const kStates[] = {"none", "connecting", "finding a way", "connected", "closed by the other side", "problem here"};
+        dslog::Write("Steam: line %d %s, ping %d ms, %s, arrives %.0f%% here, %.0f%% there, %.0f packets/s (%.0f KB/s) out, %.0f (%.0f KB/s) in%s%.127s", static_cast<int>(&t - g_talking.data()) + 1,
+                     state >= 0 && state < 6 ? kStates[state] : "?", ping, flags & 16 ? "by way of Steam's relays" : "direct", v[0] * 100, v[1] * 100, v[2], v[3] / 1024, v[4], v[5] / 1024,
+                     reason ? ", " : "", reason ? reinterpret_cast<const char*>(info + 184) : "");
+        t.was = state;
+    }
+}
+// The menu's letters: capitals, no others than English ones.
+std::string Plain(const char* name) {
+    std::string s;
+    for (const char* c = name ? name : ""; *c && s.size() < 24; ++c)
+        if (*c >= ' ' && *c < 127) s += static_cast<char>(toupper(static_cast<unsigned char>(*c)));
+        else if ((*c & 0xC0) != 0x80) s += '?';
+    return s;
 }
 void Told(const Callback& c) {
     if (c.kind == kLobbyJoinRequested && c.size >= 8) {
@@ -161,11 +178,11 @@ void Told(const Callback& c) {
     } else if (c.kind == kSessionRequest && c.size >= 16) {
         Identity who;
         memcpy(&who, c.data, 16);
-        // Only the other one in the lobby. (Steam asks again with their next packet, should it not know them yet.)
-        const bool good = who.type == 16 && (who.id != g_me || g_self) && (who.id == g_other || InLobby(who.id));
+        // Only those in the lobby. (Steam asks again with their next packet, should it not know them yet.)
+        const bool good = who.type == 16 && (who.id != g_me || g_self) && (Known(who.id) || InLobby(who.id));
         if (good) api.ISteamNetworkingMessages_AcceptSessionWithUser(g_talk, who);
         static int told = 0;
-        if (told++ < 40) dslog::Write("Steam: somebody wants to talk: %s", good ? "the other player" : "not in our lobby, refused");
+        if (told++ < 40) dslog::Write("Steam: somebody wants to talk: %s", good ? "a player of our lobby" : "not in our lobby, refused");
     } else if (c.kind == kSessionFailed) {
         static DWORD at = 0;
         if (at && steam::Ticks() - at < 2000) return;
@@ -245,11 +262,7 @@ std::vector<steam::Friend> steam::Friends() {
         const bool plays = api.ISteamFriends_GetFriendGamePlayed(g_friends, id, game);
         uint32_t app = 0;
         memcpy(&app, game, 4);
-        // The menu's letters: capitals, no others than English ones.
-        std::string name;
-        for (const char* c = api.ISteamFriends_GetFriendPersonaName(g_friends, id); *c && name.size() < 24; ++c)
-            if (*c >= ' ' && *c < 127) name += static_cast<char>(toupper(static_cast<unsigned char>(*c)));
-            else if ((*c & 0xC0) != 0x80) name += '?';
+        const std::string name = Plain(api.ISteamFriends_GetFriendPersonaName(g_friends, id));
         all.push_back({id, name, plays && (app & 0xFFFFFF) == static_cast<uint32_t>(atoi(kGame))});
     }
     std::sort(all.begin(), all.end(), [](const Friend& a, const Friend& b) { return a.here != b.here ? a.here : a.name != b.name ? a.name < b.name : a.id < b.id; });
@@ -261,7 +274,7 @@ void steam::Host() {
     if (!Start()) return;
     const bool alone = testenv("DS_STEAM") != nullptr;             // tests: nobody sees the lobby
     dslog::Write("Steam: asking for a lobby");
-    g_creating = api.ISteamMatchmaking_CreateLobby(g_match, alone ? 0 : 1, 2);   // friends (and who they are invited by); two
+    g_creating = api.ISteamMatchmaking_CreateLobby(g_match, alone ? 0 : 1, 4);   // friends (and who they are invited by); four
 }
 bool steam::CanInvite() { return g_on && g_lobby != 0; }
 bool steam::Invite(uint64_t id) {
@@ -283,24 +296,28 @@ void steam::Join(uint64_t lobby) {
 steam::Joining steam::State() { return g_joining; }
 sockaddr_in steam::HostOfLobby() {
     sockaddr_in a{};
-    a.sin_family = kFamily, a.sin_addr.s_addr = static_cast<uint32_t>(g_other);
+    a.sin_family = kFamily, a.sin_addr.s_addr = static_cast<uint32_t>(g_host);
     return a;
 }
-std::string steam::HostName() {
-    for (const Friend& f : Friends())
-        if (f.id == g_other) return f.name;
-    return "";
+std::string steam::OwnName() { return g_on ? Plain(api.ISteamFriends_GetPersonaName(g_friends)) : ""; }
+std::string steam::NameOf(const sockaddr_in& player) {
+    return g_on && Is(player) && player.sin_addr.s_addr ? Plain(api.ISteamFriends_GetFriendPersonaName(g_friends, kPerson | player.sin_addr.s_addr)) : "";
 }
-bool steam::Relayed() { return g_relayed; }
+bool steam::Relayed(const sockaddr_in& player) {
+    for (const Talking& t : g_talking)
+        if (Is(player) && t.id == (kPerson | player.sin_addr.s_addr)) return t.relayed;
+    return false;
+}
 void steam::Leave() {
     if (g_on && g_lobby) api.ISteamMatchmaking_LeaveLobby(g_match, g_lobby), dslog::Write("Steam: left the lobby");
-    if (g_on && g_other) {
-        Sleep(80);                                                  // the last packets (a goodbye) are still on their way out
+    if (g_on && !g_talking.empty()) Sleep(80);                      // the last packets (a goodbye) are still on their way out
+    for (const Talking& t : g_talking) {
         Identity who;
-        who.id = g_other;
+        who.id = t.id;
         api.ISteamNetworkingMessages_CloseSessionWithUser(g_talk, who);
     }
-    g_lobby = g_other = g_creating = g_entering = 0, g_joining = Joining::No;
+    g_talking.clear();
+    g_lobby = g_host = g_creating = g_entering = 0, g_joining = Joining::No;
 }
 
 void steam::Send(const sockaddr_in& to, const void* p, int size) {
@@ -316,11 +333,11 @@ int steam::Receive(void* p, int size, sockaddr_in& from) {
     while (api.ISteamNetworkingMessages_ReceiveMessagesOnChannel(g_talk, 0, &m, 1) == 1) {
         const int n = m->size;
         const uint64_t id = m->from.type == 16 ? m->from.id : 0;
-        const bool good = n > 0 && n <= size && (id == g_other || InLobby(id));
+        const bool good = n > 0 && n <= size && (Known(id) || InLobby(id));
         if (good) memcpy(p, m->data, n);
         api.SteamNetworkingMessage_t_Release(m);
         if (!good) continue;
-        g_other = id;
+        With(id);
         from = {};
         from.sin_family = kFamily, from.sin_addr.s_addr = static_cast<uint32_t>(id);
         return n;

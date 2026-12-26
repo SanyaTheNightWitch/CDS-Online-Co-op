@@ -189,7 +189,9 @@ void features::ApplyOverview() {
 
 void features::OnFrameOverview() {
     const char* level = reinterpret_cast<const char*>(kLevelName);
-    if (strncmp(level, g_level, sizeof g_level - 1) != 0) {
+    static uint32_t epoch = 0;          // (online: the same mission once more is a new level as well)
+    if (strncmp(level, g_level, sizeof g_level - 1) != 0 || epoch != NetEpoch()) {
+        epoch = NetEpoch();
         strncpy_s(g_level, level, sizeof g_level - 1);
         g_builder = 0, g_searched = false;
         g_briefingSeen = g_skipPending = g_skipSawMovie = false;

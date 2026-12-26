@@ -3,7 +3,8 @@
 // opened before HOST A GAME or JOIN A GAME is chosen. Or through Steam (steam.cpp): the host invites a friend who is online,
 // and accepting the invite leads right here - no address, no port.
 //
-// The two talk in small packets (Lobby): the joining PC says hello four times a second, the host answers with the mission
+// Up to three can join; everybody talks to the host alone (netlink.cpp).
+// They talk in small packets (Lobby): the joining PC says hello four times a second, the host answers with the mission
 // it has picked. Both must have the same version of the mod and the same mods, checked by a checksum of the files; the
 // mission is sent as its number in the campaign list. START: the host sends it until the other PC answers or its game's
 // packets arrive (netlink.cpp takes over there).
@@ -32,6 +33,7 @@
 #include "features/features.h"
 #include "features/overlay.h"
 #include "features/steam.h"
+#include "features/translate.h"
 
 extern "C" BOOLEAN NTAPI SystemFunction036(PVOID, ULONG);   // RtlGenRandom
 
@@ -60,16 +62,34 @@ constexpr int kDistances[] = {0, 40, 80, 160};
 
 std::vector<features::CampaignLevel> g_levels;
 int g_mission = 0, g_difficulty = 1, g_port = kPort;   // (g_port: test runs only change it)
-std::string g_address, g_ownAddresses;   // typed on the join page; this PC's, shown on the host page
+std::string g_address, g_ownAddresses;   // typed on the join page; this PC's, shown to the host
+std::string g_name;                   // typed; empty: the one Steam has
 char g_status[128] = "";
 std::vector<steam::Friend> g_friends; // to invite
-uint64_t g_friend = 0, g_invited = 0, g_steamLobby = 0;   // the one shown; the lobby this PC was invited to
+uint64_t g_friend = 0, g_steamLobby = 0;   // the one shown; the lobby this PC was invited to
+std::vector<uint64_t> g_invited;
 DWORD g_joinAt = 0;
-// The host page's rows.
-enum Row { Mission, Difficulty, Team, Who, Distance, Invite, Address, Go, NoRow };
+bool g_linked = false, g_starting = false;
+// The screen's rows. The host sees the players, and behind two of the rows the settings and who plays which soldier; a guest the
+// players as well, once he is in.
+enum Row { Mission, Difficulty, Team, Later, Soldier0, Soldier1, Soldier2, Soldier3, Distance, Invite, Address, Name, Go, Settings, Player0, Player1, Player2, Player3, Game, Ready, Remove, Back, NoRow };
+enum class Sub { Players, Settings, Soldiers } g_sub = Sub::Players;
+uint64_t g_about = 0;                 // the guest whose row the host opened; 0 = his own
+const Row* Rows() {
+    static constexpr Row kNone[] = {NoRow}, kHere[] = {Mission, Difficulty, Team, Distance, Go, NoRow}, kHost[] = {Player0, Player1, Player2, Player3, Settings, Invite, Go, NoRow},
+                         kSettings[] = {Mission, Difficulty, Team, Later, Address, Name, Back, NoRow}, kWho[] = {Soldier0, Soldier1, Soldier2, Soldier3, Back, NoRow},
+                         kWhoGuest[] = {Soldier0, Soldier1, Soldier2, Soldier3, Remove, Back, NoRow}, kJoin[] = {Address, Name, Go, NoRow},
+                         kGuest[] = {Player0, Player1, Player2, Player3, Game, Ready, NoRow};
+    if (g_page == Page::Choose) return kNone;
+    if (g_page == Page::Join) return g_linked ? kGuest : kJoin;
+    return g_local ? kHere : g_sub == Sub::Settings ? kSettings : g_sub == Sub::Players ? kHost : g_about ? kWhoGuest : kWho;
+}
+const Row* g_filled = nullptr;        // what the list on the screen was made from
 Row RowAt(int i) {
-    static constexpr Row kHere[] = {Mission, Difficulty, Team, Distance, Go}, kOnline[] = {Mission, Difficulty, Team, Who, Invite, Address, Go};
-    return g_local ? (i >= 0 && i < 5 ? kHere[i] : NoRow) : i >= 0 && i < 7 ? kOnline[i] : NoRow;
+    const Row* rows = Rows();
+    for (int k = 0; k <= i; ++k)
+        if (rows[k] == NoRow || k == i) return rows[k];
+    return NoRow;
 }
 
 template <class T>
@@ -83,44 +103,137 @@ void Say(const char* text) {
 }
 
 // ---- the lobby's packets ----
-constexpr uint32_t kMagic = 0x4C434431;
-constexpr uint32_t kVersion = 26;   // the release, 0.21 (2.14 = 214): each one only plays with itself; clean and debug versions of one do. build_release.sh checks it
+constexpr uint32_t kMagic = 0x4C344431;   // the four-player test's own: the main mod's packets are not even looked at
+constexpr uint32_t kVersion = 300;  // 0.3.0: 10000 * major + 100 * minor + patch; each one only plays with itself; clean and debug versions of one do
 enum Kind : uint8_t { Hello = 1, Welcome, Refuse, Start, Started, Bye };
-enum Reason : uint8_t { Full = 1, OtherVersion, OtherMods };
+enum Reason : uint8_t { Full = 1, OtherVersion, OtherMods, Removed, Closed };
 #pragma pack(push, 1)
+enum Way : uint8_t { Nobody, IsHost, BySteam, ByAddress };
+struct Person { char name[net::kNameText]; uint8_t way, ready; uint16_t ping; };   // a row of the lobby
 struct Lobby {
     uint32_t magic, version;
     uint8_t kind, reason, difficulty, delay;   // reason: why refused; else the distance to imitate, ms (TEST ON THIS PC)
     uint32_t mission, clock;     // clock: the host's, sent back in the next hello, plus the time it lay there - how long the way there and back takes
     uint64_t guest, session;     // random numbers: which joining PC, which game
     uint64_t mods;
-    net::Look look, hostLook;    // mouse settings: the sender's; in Start both players'
+    net::Look look, looks[net::kMaxPlayers];   // mouse settings: the sender's; in Start every player's
     uint16_t tank[8];            // the sender's tank settings
-    uint8_t team, hostPlays;     // the host's choices; he plays player 1 (0) or 2 (1)
+    uint8_t team, owner[4];      // the host's choices; owner: which player each soldier is (Bradley, Foley, Connors, Jones)
+    uint8_t players, you;        // the host's: how many there are, which of them the receiver is (from 0)
+    uint8_t seats, running;      // how many the level is set up for; the game runs already: 1 a level, 2 between two
+    char name[net::kNameText];   // the sender's
+    uint8_t ready;
+    Person people[net::kMaxPlayers];   // the host's: who is there
     char kits[4][features::kKitText];   // the sender's last uniforms and kits; in Start all four as they will be
-    net::Rules rules;            // in Start: the host's, with both players' tank settings
+    net::Rules rules;            // in Start: the host's, with every player's tank settings
 };
 #pragma pack(pop)
 
-uint64_t g_guest = 0, g_session = 0, g_mods = 0;
+bool g_later = true;                   // the host's choice: free seats can be taken while the game runs
+uint64_t g_guest = 0, g_session = 0, g_mods = 0;   // g_guest: this PC's own number, when it joins
+struct Guest {                         // the host's: who has joined, in that order
+    uint64_t id;
+    sockaddr_in at;
+    bool started;                      // has answered Start
+    DWORD heardAt;
+    double roundTrip;
+    net::Look look;
+    uint16_t tank[8];
+    char kits[4][features::kKitText];
+    char name[net::kNameText];
+    bool ready;
+};
+std::vector<Guest> g_guests;
+std::vector<uint64_t> g_removed;       // the host's: those he sent away, by their number, and by account
+std::vector<uint32_t> g_removedAccounts;
+Person g_people[net::kMaxPlayers] = {};   // a guest's: what the host says
+uint8_t g_theirOwners[4] = {};
+int g_you = 0, g_there = 0;
+bool g_ready = false;
+size_t MostGuests();
 uint32_t g_clock = 0, g_clockAt = 0;   // the host's clock, and when it came in
 sockaddr_in g_from{};
-bool g_linked = false, g_starting = false;
 DWORD g_heardAt = 0, g_sentAt = 0, g_startAt = 0;
-double g_roundTrip = 0;
-net::Look g_guestLook{};
-uint16_t g_guestTank[8] = {};
+double g_roundTrip = 0;                // the longest
 int g_delay = 4;
 int g_team = 0;                       // 0 SAS, 1 US Delta Force
-bool g_swap = false;                  // the host is player 2, the one who joins player 1
-int HostPlayer() { return g_swap && !g_local && !features::LocalTest() ? 1 : 0; }   // 0 or 1: only who is who in the game
-char g_guestKits[4][features::kKitText] = {}, g_kits[4][features::kKitText] = {};
-// Every soldier as his player had him last: Bradley and Connors are the player 1's, Foley and Jones player 2's.
+int PlayerOfGuest(size_t i) { return static_cast<int>(i) + 1; }   // the host is player 1, the others in the order they came
+char g_kits[4][features::kKitText] = {};
+size_t MostGuests() { return g_local ? 1 : net::kMaxPlayers - 1; }
+// Who plays which soldier (Bradley, Foley, Connors, Jones): the host's choice, one for each number of players. To begin with as the
+// game does it (FUN_00436f70): with three, Foley and Jones are player 1's.
+constexpr const char* kSoldiers[4] = {"BRADLEY", "FOLEY", "CONNORS", "JONES"};
+constexpr uint8_t kGameOwners[3][4] = {{0, 1, 0, 1}, {1, 0, 2, 0}, {0, 1, 2, 3}};
+uint8_t g_owners[3][4] = {{0, 1, 0, 1}, {1, 0, 2, 0}, {0, 1, 2, 3}};   // [players - 2][soldier]
+int PlayersNow() { return std::max(2, static_cast<int>(g_guests.size()) + 1); }
+const uint8_t* Owners(int players) {
+    static constexpr uint8_t kAlone[4] = {};
+    if (players < 2) return kAlone;
+    return g_local || features::LocalTest() ? kGameOwners[players - 2] : g_owners[players - 2];
+}
+// Everybody has somebody; two players share Bradley and Foley, the only ones there in the first missions.
+bool GoodOwners(const uint8_t* owner, int players) {
+    int has = 0;
+    for (int r = 0; r < 4; ++r) {
+        if (owner[r] >= players) return false;
+        has |= 1 << owner[r];
+    }
+    return has == (1 << players) - 1 && (players > 2 || owner[0] != owner[1]);
+}
+void KeepOwners(int players) {
+    char name[] = "OnlineSoldiers2";
+    name[sizeof name - 2] = static_cast<char>('0' + players);
+    uint32_t v = 0;
+    for (int r = 0; r < 4; ++r) v |= g_owners[players - 2][r] << r * 2;
+    keep::Set(name, v);
+}
+void LoadOwners() {
+    for (int players = 2; players <= 4; ++players) {
+        char name[] = "OnlineSoldiers2";
+        name[sizeof name - 2] = static_cast<char>('0' + players);
+        uint32_t v = 0;
+        if (!keep::Get(name, v)) continue;
+        uint8_t owner[4];
+        for (int r = 0; r < 4; ++r) owner[r] = v >> r * 2 & 3;
+        if (GoodOwners(owner, players)) memcpy(g_owners[players - 2], owner, 4);
+    }
+}
+// Gives a soldier to another player. Whoever would be left with none gets one of that player's for him.
+void GiveTo(int soldier, int player) {
+    const int players = PlayersNow();
+    uint8_t* owner = g_owners[players - 2];
+    const uint8_t from = owner[soldier];
+    if (from == player) return;
+    int back = -1;
+    if (players == 2 && soldier < 2) back = 1 - soldier;
+    else if (std::count(owner, owner + 4, from) == 1)
+        for (int r = 3; r >= 0; --r)
+            if (owner[r] == player) back = r;
+    owner[soldier] = static_cast<uint8_t>(player);
+    if (back >= 0) owner[back] = from;
+    KeepOwners(players);
+}
+// Every soldier as his player had him last.
 void MergeKits() {
     features::OwnKits(g_kits);
+    const int players = static_cast<int>(g_guests.size()) + 1;
     for (int role = 0; role < 4; ++role)
-        if (role % 2 != HostPlayer()) memcpy(g_kits[role], g_guestKits[role], sizeof g_kits[role]);
+        for (size_t i = 0; i < g_guests.size(); ++i)
+            if (Owners(players)[role] == PlayerOfGuest(i)) memcpy(g_kits[role], g_guests[i].kits[role], sizeof g_kits[role]);
 }
+net::Rules SessionRules() {   // the host's own, with every player's tank settings
+    net::Rules r = net::OwnRules();
+    for (int p = 1; p < net::kMaxPlayers; ++p) memcpy(r.tank[p], r.tank[0], sizeof r.tank[0]);   // (a free seat: as the host has it)
+    for (size_t i = 0; i < g_guests.size(); ++i) memcpy(r.tank[PlayerOfGuest(i)], g_guests[i].tank, sizeof g_guests[i].tank);
+    return r;
+}
+void SessionLooks(net::Look (&looks)[net::kMaxPlayers]) {
+    for (auto& l : looks) l = net::OwnLook();
+    for (size_t i = 0; i < g_guests.size(); ++i) looks[PlayerOfGuest(i)] = g_guests[i].look;
+}
+bool ForTwoOnly();
+bool Later4() { return g_later && !g_local && !features::LocalTest(); }
+int Seats() { return !Later4() ? static_cast<int>(g_guests.size()) + 1 : ForTwoOnly() ? 2 : net::kMaxPlayers; }
 
 uint64_t Random() {
     uint64_t v = 0;
@@ -129,25 +242,70 @@ uint64_t Random() {
 }
 bool Test() { static const bool on = testenv("DS_LOBBY") != nullptr && features::LocalTest() != 2; return on; }
 bool Same(const sockaddr_in& a, const sockaddr_in& b) { return a.sin_addr.s_addr == b.sin_addr.s_addr && a.sin_port == b.sin_port; }
-void SendTo(const sockaddr_in& to, Kind kind, Reason reason = Reason(0)) {
-    if (net::sock == INVALID_SOCKET) return;
+// Names: the menu's letters, whatever comes in.
+void SafeName(char (&to)[net::kNameText], const char* from, size_t most) {
+    size_t n = 0;
+    for (size_t i = 0; i < most && from[i] && n < sizeof to - 1; ++i)
+        if (from[i] >= ' ' && from[i] < 127) to[n++] = static_cast<char>(toupper(static_cast<unsigned char>(from[i])));
+        else to[n++] = '?';
+    while (n && to[n - 1] == ' ') --n;
+    memset(to + n, 0, sizeof to - n);
+}
+void OwnName(char (&to)[net::kNameText]) {
+    const std::string name = g_name.empty() && !g_local ? steam::OwnName() : g_name;
+    SafeName(to, name.c_str(), name.size());
+}
+void People(Person (&all)[net::kMaxPlayers]) {   // the host's list
+    memset(all, 0, sizeof all);
+    OwnName(all[0].name), all[0].way = IsHost, all[0].ready = 1;
+    for (size_t i = 0; i < g_guests.size() && i < net::kMaxPlayers - 1; ++i) {
+        const Guest& g = g_guests[i];
+        if (!g.id) continue;
+        Person& p = all[PlayerOfGuest(i)];
+        memcpy(p.name, g.name, sizeof p.name);
+        p.way = steam::Is(g.at) ? BySteam : ByAddress, p.ready = g.ready, p.ping = static_cast<uint16_t>(std::min(g.roundTrip, 9999.0));
+    }
+}
+std::string NameOnRow(int player) {   // "" = nobody there
+    Person all[net::kMaxPlayers];
+    if (g_page == Page::Host) People(all);
+    else memcpy(all, g_people, sizeof all);
+    if (player < 0 || player >= net::kMaxPlayers || all[player].way == Nobody) return "";
+    return all[player].name[0] ? all[player].name : "PLAYER " + std::to_string(player + 1);
+}
+
+// To a guest (the host), or to the host (guest = -1). Refuse goes to somebody who isn't one, back to where his packet came from.
+void SendTo(int guest, Kind kind) {
+    if (net::sock == INVALID_SOCKET || guest >= static_cast<int>(g_guests.size()) || (guest >= 0 && !g_guests[guest].id)) return;
+    const DWORD now = GetTickCount();
     Lobby p{};
-    p.magic = kMagic, p.version = kVersion, p.kind = kind, p.reason = reason;
+    p.magic = kMagic, p.version = kVersion, p.kind = kind, p.reason = static_cast<uint8_t>(g_distance);
     p.difficulty = static_cast<uint8_t>(g_difficulty), p.delay = static_cast<uint8_t>(g_delay), p.mission = g_mission;
-    p.clock = g_page == Page::Host ? GetTickCount() : g_clock ? g_clock + (GetTickCount() - g_clockAt) : 0;
-    p.guest = g_guest, p.session = g_session, p.mods = g_mods, p.look = net::OwnLook();
-    if (kind != Refuse) p.reason = static_cast<uint8_t>(g_distance);
+    p.clock = guest >= 0 ? now : g_clock ? g_clock + (now - g_clockAt) : 0;
+    p.guest = guest >= 0 ? g_guests[guest].id : g_guest, p.session = g_session, p.mods = g_mods, p.look = net::OwnLook();
     int tank[8];
     features::TankPercents(0, tank);
     for (int i = 0; i < 8; ++i) p.tank[i] = static_cast<uint16_t>(tank[i]);
-    p.team = static_cast<uint8_t>(g_team), p.hostPlays = static_cast<uint8_t>(HostPlayer());
+    p.team = static_cast<uint8_t>(g_team), memcpy(p.owner, Owners(PlayersNow()), sizeof p.owner);
+    if (guest >= 0) p.players = static_cast<uint8_t>(g_guests.size() + 1), p.you = static_cast<uint8_t>(PlayerOfGuest(guest)), People(p.people);
+    OwnName(p.name), p.ready = g_ready;
     if (kind == Hello) features::OwnKits(p.kits);
     if (kind == Start) {
         MergeKits(), memcpy(p.kits, g_kits, sizeof p.kits);
-        p.hostLook = net::OwnLook(), p.look = g_guestLook, p.rules = net::OwnRules();
-        memcpy(p.rules.tank[HostPlayer()], p.tank, sizeof p.tank), memcpy(p.rules.tank[1 - HostPlayer()], g_guestTank, sizeof g_guestTank);
+        SessionLooks(p.looks), p.rules = SessionRules(), p.seats = static_cast<uint8_t>(Seats());
     }
-    net::Put(to, &p, sizeof p);
+    net::Put(guest >= 0 ? g_guests[guest].at : net::peer, &p, sizeof p);
+}
+void RefuseHim(Reason reason, uint64_t id, const sockaddr_in& at = g_from) {
+    Lobby p{};
+    p.magic = kMagic, p.version = kVersion, p.kind = Refuse, p.reason = reason, p.guest = id, p.session = g_session;
+    net::Put(at, &p, sizeof p);
+}
+void SayToAll(Kind kind, int times) {   // the host: to every guest; a guest: to the host
+    for (int k = 0; k < times; ++k) {
+        if (g_guest) SendTo(-1, kind);
+        for (int i = 0; i < static_cast<int>(g_guests.size()); ++i) SendTo(i, kind);
+    }
 }
 // (from another PC: only sensible values)
 bool SaneLook(const net::Look& l) {
@@ -235,21 +393,36 @@ void SaveAddress() {
 }
 
 // ---- hosting and joining ----
+void LoadName() {
+    char v[64] = "";
+    DWORD size = sizeof v;
+    static bool loaded = false;
+    if (loaded || Test()) return;
+    loaded = true;
+    if (RegGetValueA(HKEY_LOCAL_MACHINE, kKey, "OnlineName", RRF_RT_REG_SZ, nullptr, v, &size) == ERROR_SUCCESS) g_name = std::string(v).substr(0, net::kNameText - 1);
+}
+void SaveName() {
+    HKEY key;
+    if (Test() || features::LocalTest() == 2 || RegCreateKeyExA(HKEY_LOCAL_MACHINE, kKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) return;
+    RegSetValueExA(key, "OnlineName", 0, REG_SZ, reinterpret_cast<const BYTE*>(g_name.c_str()), static_cast<DWORD>(g_name.size() + 1));
+    RegCloseKey(key);
+}
 void Leave() {
-    if (g_linked || (g_page == Page::Join && g_guest)) SendTo(net::peer, Bye), SendTo(net::peer, Bye);
+    SayToAll(Bye, 2);
     net::CloseSocket();
-    g_linked = g_starting = false, g_guest = 0;
+    g_linked = g_starting = g_ready = false, g_guest = g_about = 0, g_sub = Sub::Players, g_guests.clear();
 }
 
 void Host() {
     g_levels = features::CampaignLevels();
     g_mission = std::clamp(g_mission, 0, std::max(0, static_cast<int>(g_levels.size()) - 1));
     g_mods = Checksum(), g_ownAddresses = OwnAddresses();
-    g_page = Page::Host, g_session = Random(), g_guest = 0, g_linked = g_starting = false;
+    g_page = Page::Host, g_session = Random(), g_guest = 0, g_linked = g_starting = g_ready = false, g_guests.clear();
+    g_sub = Sub::Players, g_about = 0, g_invited.clear(), g_removed.clear(), g_removedAccounts.clear();
     if (g_levels.empty()) return Say("NO CAMPAIGN MOD IS SWITCHED ON (MAIN MENU, MODS)");
     if (!net::OpenSocket(g_local ? TestPort() : g_port, g_local || Test())) return Say("PORT 41700 IS IN USE - IS ANOTHER COPY OF THE GAME HOSTING?");
     if (!g_local) steam::Host();
-    Say("WAITING FOR THE OTHER PLAYER ...");
+    Say(g_local ? "WAITING FOR THE OTHER PLAYER ..." : "WAITING FOR PLAYERS ...");
 }
 
 // The friends change while the screen is open; the one chosen stays.
@@ -268,15 +441,24 @@ void InviteFriend() {
     for (const auto& f : g_friends)
         if (f.id == g_friend) {
             const std::string text = steam::Invite(f.id) ? "INVITED " + f.name + " - WAITING ..." : "STEAM COULDN'T SEND THE INVITE";
-            g_invited = f.id;
+            g_invited.push_back(f.id), std::erase(g_removedAccounts, static_cast<uint32_t>(f.id));
             return Say(text.c_str());
         }
     Say("NONE OF YOUR STEAM FRIENDS IS ONLINE");
 }
 
+void InviteText(char* out, size_t size) {
+    const char* name = nullptr;
+    bool here = false;
+    for (const auto& f : g_friends)
+        if (f.id == g_friend) name = f.name.c_str(), here = f.here;
+    if (name) snprintf(out, size, "INVITE:  < %s%s >", name, std::count(g_invited.begin(), g_invited.end(), g_friend) ? " - INVITED" : here ? " - IN THIS GAME" : "");
+    else snprintf(out, size, "INVITE:  %s", steam::CanInvite() ? "NO STEAM FRIEND IS ONLINE" : "THROUGH STEAM");
+}
+
 void Greet() {
     g_levels = features::CampaignLevels();
-    g_mods = Checksum(), g_guest = Random(), g_session = 0, g_clock = 0;
+    g_mods = Checksum(), g_guest = Random(), g_session = 0, g_clock = 0, g_ready = testenv("DS_READY") != nullptr, g_guests.clear();
     g_heardAt = GetTickCount(), g_sentAt = 0;
     Say("CONNECTING ...");
 }
@@ -296,7 +478,7 @@ void Connect() {
     net::peer = *reinterpret_cast<sockaddr_in*>(found->ai_addr);
     net::peer.sin_port = htons(static_cast<u_short>(port));
     freeaddrinfo(found);
-    SaveAddress();
+    SaveAddress(), SaveName();
     Greet();
 }
 // An invite was accepted: into the host's lobby, then the same way as with an address.
@@ -308,23 +490,16 @@ void ConnectSteam(uint64_t lobby) {
     Say("JOINING THROUGH STEAM ...");
 }
 
-void StartLevel(int me, const net::Look& host, const net::Look& guest, const net::Rules* rules = nullptr) {
-    const int first = HostPlayer(), mine = me ? 1 - first : first;
-    const net::Look looks[2] = {first ? guest : host, first ? host : guest};
-    if (!rules) MergeKits();
+// `s` is filled in as far as the two sides know different things: the players, their looks and addresses.
+void StartLevel(net::Session& s, const net::Rules& rules, const char* file) {
+    const bool host = s.me == s.host;
+    s.delay = g_delay, s.token = g_session;
     net::SetLine(features::LocalTest() ? g_distance : 0);
-    net::Begin(mine, g_delay, g_session, looks);
-    net::Rules own;
-    if (!rules) {   // the host: his own, and the other player's tank settings
-        own = net::OwnRules();
-        uint16_t tank[8];
-        memcpy(tank, own.tank[0], sizeof tank);
-        memcpy(own.tank[first], tank, sizeof tank), memcpy(own.tank[1 - first], g_guestTank, sizeof g_guestTank);
-    }
-    net::UseRules(rules ? rules : &own, mine, !rules);
+    net::Begin(s);
+    net::UseRules(&rules, s.me, host);
     features::UseKits(g_kits, g_team);
-    if (features::LocalTest()) net::notice = me ? "THIS IS PLAYER 2 - F10: BACK TO PLAYER 1" : "THIS IS PLAYER 1 - F10: GO TO PLAYER 2", net::noticeAt = GetTickCount64() + 20000;   // (the level loads first)
-    strcpy_s(Global<char*>(kNextLevel), 256, g_levels[g_mission].file.c_str());
+    if (features::LocalTest()) net::notice = host ? "THIS IS PLAYER 1 - F10: GO TO PLAYER 2" : "THIS IS PLAYER 2 - F10: BACK TO PLAYER 1", net::noticeAt = GetTickCount64() + 20000;   // (the level loads first)
+    strcpy_s(Global<char*>(kNextLevel), 256, file);
     Global<int>(0x606424) = 0;   // not a loaded game
     Global<int>(0x60EE14) = 1;   // started from a list, not from the mission before (0x459622)
     reinterpret_cast<void(__thiscall*)(void*, int)>(0x4F0060)(Global<void*>(kDifficulty), g_difficulty);
@@ -335,55 +510,155 @@ void StartLevel(int me, const net::Look& host, const net::Look& guest, const net
     reinterpret_cast<void(__thiscall*)(void*)>(0x457750)(campaign);
     reinterpret_cast<void(__cdecl*)(int)>(0x4475B0)(1);
     g_linked = g_starting = false, g_startNow = true;
-    dslog::Write("Online co-op: %s, difficulty %d", g_levels[g_mission].file.c_str(), g_difficulty);
+    dslog::Write("Online co-op: %s, difficulty %d, %d players%s", file, g_difficulty, s.players, s.epoch ? ", running already" : s.open ? ", others may join later" : "");
+}
+void HostStarts() {   // once every guest has answered
+    for (const Guest& g : g_guests)
+        if (!g.started) return;
+    net::Session s{};
+    const int here = static_cast<int>(g_guests.size()) + 1;
+    s.players = Seats(), s.me = s.host = 0, s.here = static_cast<uint8_t>((1 << here) - 1), s.open = Later4(), SessionLooks(s.looks), memcpy(s.owner, Owners(here), sizeof s.owner);
+    for (size_t i = 0; i < g_guests.size(); ++i) s.at[PlayerOfGuest(i)] = g_guests[i].at;
+    Person all[net::kMaxPlayers];
+    People(all);
+    for (int i = 0; i < net::kMaxPlayers; ++i) memcpy(s.names[i], all[i].name, sizeof s.names[i]);
+    MergeKits();
+    const net::Rules rules = SessionRules();
+    g_guests.resize(s.players - 1);            // (the free seats: for who comes later)
+    StartLevel(s, rules, g_levels[g_mission].file.c_str());
 }
 
+void StopStarting() {   // somebody is gone: whoever has begun already hears it in the game
+    SayToAll(Bye, 4);
+    g_guests.clear(), g_linked = g_starting = false;
+    Say("THE OTHER PLAYER IS GONE - WAITING ...");
+}
+
+// Missions 1 and 2 are made for one or two (coop.cpp, StateOf).
+bool ForTwoOnly() {
+    const char* f = g_levels[g_mission].file.c_str();
+    if (!_strnicmp(f, "vs_", 3)) f += 3;
+    return !_strnicmp(f, "mission1.", 9) || !_strnicmp(f, "mission2.", 9);
+}
 void PressStart() {
-    if (!g_linked || g_starting) return;
-    // One way takes half the round trip; a little more for uneven lines.
-    if (g_local) g_roundTrip += g_distance;
-    g_delay = std::clamp(static_cast<int>(std::ceil(g_roundTrip / 2 / (1000.0 / 60))) + 1, 2, 8);   // to begin with (netlink.cpp Adapt)
+    if ((!g_linked && !Later4()) || g_starting) return;
+    if (g_guests.size() > 1 && ForTwoOnly()) return Say("THIS MISSION IS FOR TWO PLAYERS - CHOOSE ANOTHER ONE");
+    // One way takes half the round trip; a little more for uneven lines. From guest to guest it is two such ways.
+    double longest[2] = {0, 0};
+    for (const Guest& g : g_guests) {
+        const double r = g.roundTrip + (g_local ? g_distance : 0);
+        if (r > longest[0]) longest[1] = longest[0], longest[0] = r;
+        else longest[1] = std::max(longest[1], r);
+    }
+    g_roundTrip = longest[0];
+    g_delay = std::clamp(static_cast<int>(std::ceil((longest[0] + longest[1]) / 2 / (1000.0 / 60))) + 1, 2, g_guests.size() > 1 ? 12 : 8);   // to begin with (netlink.cpp Adapt)
+    if (g_guests.empty()) g_delay = 4;
     if (const char* d = testenv("DS_NETDELAY")) g_delay = atoi(d);
     g_starting = true, g_startAt = GetTickCount(), g_sentAt = 0;
-    dslog::Write("Online co-op: round trip %.0f ms, %d frames of delay", g_roundTrip, g_delay);
+    for (Guest& g : g_guests) g.started = false;
+    dslog::Write("Online co-op: %d guests, longest round trips %.0f and %.0f ms, %d frames of delay", static_cast<int>(g_guests.size()), longest[0], longest[1], g_delay);
     Say("STARTING ...");
+    if (g_guests.empty()) HostStarts();
 }
 
+void SayWhoIsHere() {
+    g_linked = !g_guests.empty();
+    if (g_guests.empty()) return Say("THE OTHER PLAYER LEFT - WAITING ...");
+    if (g_guests.size() == 1) return Say("THE OTHER PLAYER IS HERE - START WHEN YOU ARE READY");
+    char text[96];
+    snprintf(text, sizeof text, "%d PLAYERS ARE HERE - START WHEN YOU ARE READY", static_cast<int>(g_guests.size()) + 1);
+    Say(text);
+}
+void RemoveGuest(uint64_t id) {
+    for (size_t i = 0; i < g_guests.size(); ++i) {
+        const Guest g = g_guests[i];
+        if (g.id != id || g_starting) continue;
+        for (int k = 0; k < 3; ++k) RefuseHim(Removed, id, g.at);   // (and again whenever he asks)
+        g_removed.push_back(id);
+        if (steam::Is(g.at)) g_removedAccounts.push_back(g.at.sin_addr.s_addr);
+        g_guests.erase(g_guests.begin() + i), g_about = 0;
+        dslog::Write("Online co-op: the host removed player %d", static_cast<int>(i) + 2);
+        SayWhoIsHere();
+        return Say("REMOVED FROM THE GAME");
+    }
+}
 void HostPacket(const Lobby& p, const DWORD now) {
+    size_t i = 0;
+    while (i < g_guests.size() && g_guests[i].id != p.guest) ++i;
+    const bool known = i < g_guests.size();
     if (p.kind == Hello) {
         if (p.version != kVersion) {
             if (!g_linked) Say("SOMEBODY WITH ANOTHER VERSION OF THE MOD TRIED TO JOIN");
-            return SendTo(g_from, Refuse, OtherVersion);
+            return RefuseHim(OtherVersion, p.guest);
         }
         if (p.mods != g_mods) {
             if (!g_linked) Say("SOMEBODY WITH OTHER MODS OR ANOTHER VERSION TRIED TO JOIN");
-            return SendTo(g_from, Refuse, OtherMods);
+            return RefuseHim(OtherMods, p.guest);
         }
-        if (g_linked && p.guest != g_guest) return SendTo(g_from, Refuse, Full);
+        if (std::count(g_removed.begin(), g_removed.end(), p.guest) || (steam::Is(g_from) && std::count(g_removedAccounts.begin(), g_removedAccounts.end(), g_from.sin_addr.s_addr))) return RefuseHim(Removed, p.guest);
+        if (!known && (g_guests.size() >= MostGuests() || g_starting)) return RefuseHim(Full, p.guest);
         if (g_starting || !SaneLook(p.look)) return;
-        if (!g_linked) g_roundTrip = 0, Say("THE OTHER PLAYER IS HERE - START WHEN YOU ARE READY");
-        g_linked = true, g_guest = p.guest, net::peer = g_from, g_guestLook = p.look, g_heardAt = now;
-        memcpy(g_guestKits, p.kits, sizeof g_guestKits);
-        for (auto& k : g_guestKits) k[features::kKitText - 1] = 0;
-        if (!g_starting) memcpy(g_guestTank, p.tank, sizeof g_guestTank);
-        if (p.clock && now - p.clock < 5000) g_roundTrip = std::min<double>(g_roundTrip > 0 ? g_roundTrip : 1e9, std::max<DWORD>(now - p.clock, 1));   // the shortest: a paused window makes the others long
-        return SendTo(net::peer, Welcome);
+        if (!known) g_guests.push_back(Guest{p.guest});
+        Guest& g = g_guests[i];
+        g.at = g_from, g.look = p.look, g.heardAt = now, g.ready = p.ready != 0;
+        SafeName(g.name, p.name, sizeof p.name);
+        memcpy(g.kits, p.kits, sizeof g.kits), memcpy(g.tank, p.tank, sizeof g.tank);
+        for (auto& k : g.kits) k[features::kKitText - 1] = 0;
+        if (p.clock && now - p.clock < 5000) g.roundTrip = std::min<double>(g.roundTrip > 0 ? g.roundTrip : 1e9, std::max<DWORD>(now - p.clock, 1));   // the shortest: a paused window makes the others long
+        g_roundTrip = 0;
+        for (const Guest& one : g_guests) g_roundTrip = std::max(g_roundTrip, one.roundTrip);
+        net::peer = g_guests[0].at;
+        if (!known) SayWhoIsHere();
+        return SendTo(static_cast<int>(i), Welcome);
     }
-    if (!g_linked || p.guest != g_guest || p.session != g_session || !Same(g_from, net::peer)) return;
+    if (!known || p.session != g_session || !Same(g_from, g_guests[i].at)) return;
     if (p.kind == Bye) {
-        g_linked = g_starting = false;
-        Say("THE OTHER PLAYER LEFT - WAITING ...");
+        if (g_starting) return StopStarting();
+        g_guests.erase(g_guests.begin() + i);
+        SayWhoIsHere();
     } else if (p.kind == Started && g_starting) {
-        StartLevel(0, net::OwnLook(), g_guestLook);
+        g_guests[i].started = true;
+        HostStarts();
     }
 }
 
+// The game runs already. First what has been so far is fetched (netjoin.cpp), and once its beginning is here the level starts on this PC.
+void PeopleOf(const Lobby& p) {
+    g_you = p.you, memcpy(g_theirOwners, p.owner, sizeof g_theirOwners);
+    for (int i = 0; i < net::kMaxPlayers; ++i) {
+        g_people[i] = p.people[i], g_people[i].way = std::min<uint8_t>(p.people[i].way, ByAddress);
+        SafeName(g_people[i].name, p.people[i].name, sizeof p.people[i].name);
+    }
+}
+void RunningPacket(const Lobby& p, const DWORD now) {
+    if (p.seats < 2 || p.seats > net::kMaxPlayers || !p.you || p.you >= p.seats) return;
+    g_session = p.session, g_clock = p.clock, g_clockAt = now, g_linked = true, g_heardAt = now, g_there = p.seats, g_team = p.team == 1, g_difficulty = std::min<int>(p.difficulty, 2);
+    if (p.mission < g_levels.size()) g_mission = static_cast<int>(p.mission);
+    PeopleOf(p);
+    if (p.running == 2) return net::TapeDone(), Say("THE HOST IS BETWEEN TWO MISSIONS - YOU JOIN WITH THE NEXT ONE");
+    net::TapeFetch(p.session, g_guest, net::peer);
+    Say("THE GAME IS RUNNING ALREADY - JOINING ...");
+}
+void StartRunning(const net::Head& h) {
+    bool good = h.epoch && h.players == g_there && h.delay >= 1 && h.delay <= 30 && h.level[0] && memchr(h.level, 0, sizeof h.level);
+    for (const char* c = h.level; good && *c; ++c) good = isalnum(static_cast<unsigned char>(*c)) || *c == '_' || *c == '.' || *c == '-';
+    for (int i = 0; good && i < net::kMaxPlayers; ++i) good = h.owner[i] < h.players && SaneLook(h.looks[i]);
+    if (!good) return Leave(), Say("THE GAME COULDN'T BE JOINED");
+    net::Session s{};
+    s.players = h.players, s.me = g_you, s.host = 0, s.at[0] = net::peer, s.epoch = h.epoch, memcpy(s.owner, h.owner, sizeof s.owner), memcpy(s.looks, h.looks, sizeof s.looks);
+    for (int i = 0; i < s.players; ++i) memcpy(s.names[i], g_people[i].name, sizeof s.names[i]);
+    OwnName(s.names[g_you]);
+    g_delay = h.delay, memcpy(g_kits, h.carry.kits, sizeof g_kits);
+    StartLevel(s, h.rules, h.level);
+}
 void JoinPacket(const Lobby& p, const DWORD now) {
     if (!Same(g_from, net::peer) || p.guest != g_guest || !g_guest) return;
     if (p.kind == Refuse) {
         net::CloseSocket();
-        g_linked = false, g_guest = 0;
+        g_linked = g_ready = false, g_guest = 0;
         return Say(p.reason == Full ? "THAT GAME IS FULL"
+                   : p.reason == Removed ? "THE HOST REMOVED YOU FROM THE GAME"
+                   : p.reason == Closed ? "THAT GAME HAS STARTED - NOBODY CAN JOIN ANY MORE"
                    : p.reason == OtherMods ? "YOU TWO DON'T HAVE THE SAME MODS AND VERSION - INSTALL THE SAME PACKAGE"
                                            : "THE HOST HAS ANOTHER VERSION OF THE MOD - YOU BOTH NEED THE SAME ONE");
     }
@@ -391,22 +666,33 @@ void JoinPacket(const Lobby& p, const DWORD now) {
     if (p.kind == Bye) {
         if (p.session != g_session) return;
         net::CloseSocket();
-        g_linked = false, g_guest = 0;
+        g_linked = g_ready = false, g_guest = 0;
         return Say("THE HOST CLOSED THE GAME");
     }
+    if (p.kind == Welcome && p.running) return RunningPacket(p, now);
     if ((p.kind != Welcome && p.kind != Start) || p.mission >= g_levels.size() || p.difficulty > 2) return;
-    if (p.kind == Start && p.session != g_session) return;
+    if (p.players < 2 || p.players > net::kMaxPlayers || p.you >= p.players || !p.you || !GoodOwners(p.owner, p.players)) return;
+    if (p.kind == Start && (p.session != g_session || p.seats < p.players || p.seats > net::kMaxPlayers)) return;
     g_session = p.session, g_mission = static_cast<int>(p.mission), g_difficulty = p.difficulty, g_clock = p.clock, g_clockAt = now;
     g_linked = true, g_heardAt = now;
-    if (features::LocalTest() == 2) g_distance = p.reason;
-    if (p.kind == Start && p.delay >= 1 && p.delay <= 30 && SaneLook(p.hostLook) && SaneLook(p.look)) {
-        g_delay = p.delay, g_team = p.team == 1, g_swap = p.hostPlays == 1, memcpy(g_kits, p.kits, sizeof g_kits);
-        for (int i = 0; i < 5; ++i) SendTo(net::peer, Started);   // if all of them get lost, the game's packets tell
-        return StartLevel(1, p.hostLook, p.look, &p.rules);
+    g_you = p.you, g_there = p.players, g_team = p.team == 1, memcpy(g_theirOwners, p.owner, sizeof g_theirOwners);
+    for (int i = 0; i < net::kMaxPlayers; ++i) {
+        g_people[i] = p.people[i], g_people[i].way = std::min<uint8_t>(p.people[i].way, ByAddress);
+        SafeName(g_people[i].name, p.people[i].name, sizeof p.people[i].name);
     }
-    char text[128];
-    snprintf(text, sizeof text, "CONNECTED: %s - YOU ARE PLAYER %d - WAITING FOR THE HOST TO START", g_levels[g_mission].title.c_str(), p.hostPlays == 1 ? 1 : 2);
-    Say(text);
+    if (features::LocalTest() == 2) g_distance = p.reason;
+    if (p.kind == Start && p.delay >= 1 && p.delay <= 30) {
+        net::Session s{};
+        s.players = p.seats, s.here = static_cast<uint8_t>((1 << p.players) - 1), s.me = p.you, s.host = 0, s.at[0] = net::peer, memcpy(s.owner, p.owner, sizeof s.owner);
+        for (int i = 0; i < s.players; ++i) {
+            if (!SaneLook(p.looks[i])) return;
+            s.looks[i] = p.looks[i], memcpy(s.names[i], g_people[i].name, sizeof s.names[i]);
+        }
+        g_delay = p.delay, g_team = p.team == 1, memcpy(g_kits, p.kits, sizeof g_kits);
+        for (int i = 0; i < 5; ++i) SendTo(-1, Started);   // if all of them get lost, the game's packets tell
+        return StartLevel(s, p.rules, g_levels[g_mission].file.c_str());
+    }
+    Say(g_ready ? "CONNECTED - WAITING FOR THE HOST TO START" : "CONNECTED - SAY WHEN YOU ARE READY");
 }
 
 void Talk() {
@@ -424,10 +710,12 @@ void Talk() {
         const int n = net::Get(buffer, sizeof buffer, g_from);
         if (n == SOCKET_ERROR && WSAGetLastError() == WSAECONNRESET) continue;   // nobody there (yet)
         if (n <= 0) break;
-        if (g_page == Page::Host && g_starting && Same(g_from, net::peer) && net::IsGamePacket(buffer, n, g_session)) {
-            StartLevel(0, net::OwnLook(), g_guestLook);
-            break;
+        if (g_page == Page::Host && g_starting && net::IsGamePacket(buffer, n, g_session)) {
+            for (Guest& g : g_guests) g.started |= Same(g_from, g.at);
+            HostStarts();
+            continue;
         }
+        if (g_page == Page::Join && net::OnTapePacket(buffer, n, g_from)) { g_heardAt = now; continue; }
         Lobby p;
         if (n != sizeof p) continue;
         memcpy(&p, buffer, sizeof p);
@@ -437,13 +725,23 @@ void Talk() {
     }
     if (g_startNow || net::sock == INVALID_SOCKET) return;
     if (g_page == Page::Host) {
-        if (g_starting && now - g_sentAt >= 50) g_sentAt = now, SendTo(net::peer, Start);
-        if (g_starting ? now - g_startAt > 8000 : g_linked && now - g_heardAt > 5000) {
-            g_linked = g_starting = false;
-            Say("THE OTHER PLAYER IS GONE - WAITING ...");
+        if (g_starting && now - g_sentAt >= 50) {
+            g_sentAt = now;
+            for (int i = 0; i < static_cast<int>(g_guests.size()); ++i)
+                if (!g_guests[i].started) SendTo(i, Start);
+        }
+        if (g_starting && now - g_startAt > 8000) return StopStarting();
+        const size_t before = g_guests.size();
+        if (!g_starting) std::erase_if(g_guests, [now](const Guest& g) { return now - g.heardAt > 5000 && now >= g.heardAt; });
+        if (g_guests.size() < before) {
+            SayWhoIsHere();
+            if (g_guests.empty()) Say("THE OTHER PLAYER IS GONE - WAITING ...");
         }
     } else if (g_guest) {
-        if (now - g_sentAt >= 250) g_sentAt = now, SendTo(net::peer, Hello);
+        if (const net::Head* h = net::TapeHead()) return StartRunning(*h);
+        if (net::TapeOver()) net::TapeDone();
+        net::TapePull(0);
+        if (now - g_sentAt >= 250) g_sentAt = now, SendTo(-1, Hello);
         if (now - g_heardAt > (g_linked ? 5000u : g_steamLobby ? 25000u : 10000u)) {
             const bool was = g_linked;
             Leave();
@@ -483,7 +781,10 @@ bool TestShown() {
 void Fill(void* screen) {
     reinterpret_cast<void(__thiscall*)(void*)>(kOptSetup)(screen);
     void* list = At<void*>(screen, 8);
-    const int rows = g_page == Page::Host ? (g_local ? 5 : 7) : g_page == Page::Choose && TestShown() ? 3 : 2;
+    int rows = 0;
+    g_filled = Rows();
+    while (g_filled[rows] != NoRow) ++rows;
+    if (g_page == Page::Choose) rows = TestShown() ? 3 : 2;
     for (int i = 0; i < rows; ++i) SetItem(ItemAt(list, i), static_cast<uint16_t>(kItemRow0 + i), kTextRow0 + i);
     for (int i = 2; i < rows; ++i)
         reinterpret_cast<void(__thiscall*)(void*, void*)>((*reinterpret_cast<void***>(list))[1])(list, ItemAt(list, i));
@@ -494,9 +795,10 @@ void Fill(void* screen) {
 }
 
 void __fastcall Setup(void* screen, void*) {
-    g_page = Page::Choose, g_status[0] = 0, g_startNow = g_local = g_startWhenHere = false;
+    g_page = Page::Choose, g_sub = Sub::Players, g_status[0] = 0, g_startNow = g_local = g_startWhenHere = false;
     if (!net::Active()) features::LocalTestEnd();
     if (g_address.empty()) LoadAddress();
+    LoadName();
     Fill(screen);
 }
 
@@ -533,25 +835,27 @@ void Copy(const std::string& text) {
     if (h) GlobalFree(h);
 }
 
-// Returns whether the address changed. Every key is looked at each frame, so that none counts as new later.
-void Type() {
-    const std::string before = g_address;
+// What is typed goes into the address, or on the name's row into the name.
+void Type(bool name) {
+    std::string& text = name ? g_name : g_address;
+    const std::string before = text;
+    const size_t most = name ? net::kNameText - 1 : 48;
     const bool control = features::KeyHeld(VK_CONTROL), shift = features::KeyHeld(VK_SHIFT);
-    auto add = [&](char c) { if (g_address.size() < 48) g_address += c; };
+    auto add = [&](char c) { if (text.size() < most) text += c; };
     for (int vk = '0'; vk <= 'Z'; ++vk) {
         if (vk > '9' && vk < 'A') continue;
         if (!Edge(vk)) continue;
-        if (control) { if (vk == 'V') Paste(); }
-        else if (!shift || vk > '9') add(static_cast<char>(tolower(vk)));
+        if (control) { if (vk == 'V' && !name) Paste(); }
+        else if (!shift || vk > '9') add(static_cast<char>(name ? vk : tolower(vk)));
     }
     for (int i = 0; i < 10; ++i)
         if (Edge(VK_NUMPAD0 + i)) add(static_cast<char>('0' + i));
     const bool dot = Edge(VK_OEM_PERIOD), dot2 = Edge(VK_DECIMAL), colon = Edge(VK_OEM_1), minus = Edge(VK_OEM_MINUS);
     if (dot || dot2) add('.');
     if (minus) add('-');
-    if (colon && shift) add(':');
-    if (Edge(VK_BACK) && !g_address.empty()) g_address.pop_back();
-    if (g_address != before && g_guest) Leave(), Say("");
+    if (colon && shift && !name) add(':');
+    if (Edge(VK_BACK) && !text.empty()) text.pop_back();
+    if (!name && text != before && g_guest) Leave(), Say("");
 }
 
 // Both players on this PC: the second window joins by itself.
@@ -584,23 +888,26 @@ void JoinHere() {
 }
 
 // Steam is asked from the first main menu on: an invite may come at any time, or have started the game.
+extern std::string g_comeAddress;
+extern uint64_t g_comeLobby;
+extern bool g_comeTold;
 void SteamInvites() {
-    static uint64_t lobby = 0;
+    uint64_t& lobby = g_comeLobby;
+    std::string& join = g_comeAddress;
     static uint32_t before = 0;
     static DWORD at = 0;
-    static bool told = false;
+    bool& told = g_comeTold;
     const uint32_t state = Global<uint32_t>(kFrontEndState);
     if (state != before) before = state, at = GetTickCount();
     static bool started = false;
     if (state == kStateMainMenu && !started) started = true, steam::Start();
     steam::Frame();
     if (const uint64_t l = steam::Accepted()) lobby = l, told = false;
-    static std::string join = [] {   // started with "+join <address>": straight to that host
+    if (static bool first = true; first) {   // started with "+join <address>": straight to that host
         const wchar_t* c = wcsstr(GetCommandLineW(), L"+join ");
-        std::string s;
-        for (c = c ? c + 6 : L""; *c > ' ' && *c < 127 && *c != '"' && s.size() < 60; ++c) s += static_cast<char>(*c);
-        return s;
-    }();
+        for (c = c ? c + 6 : L""; *c > ' ' && *c < 127 && *c != '"' && join.size() < 60; ++c) join += static_cast<char>(*c);
+        first = false;
+    }
     if ((!lobby && join.empty()) || !g_built) return;
     if (net::Active() || (state != kStateMainMenu && state != kState && state != features::kStateMultiplayer)) {
         if (!told && state != 0) told = true, net::notice = "STEAM INVITE: GO TO THE MAIN MENU TO JOIN", net::noticeAt = GetTickCount64();
@@ -610,7 +917,7 @@ void SteamInvites() {
     if (state != kState) return SetState(kState);
     if (g_local || g_startNow || g_starting) return;
     if (!lobby) {
-        dslog::Write("Online co-op: joining %s (start option)", join.c_str());
+        dslog::Write("Online co-op: joining %s", join.c_str());
         g_page = Page::Join, g_address = join, join.clear(), Connect();
         return Fill(g_screen);
     }
@@ -630,16 +937,20 @@ int __fastcall Update(void* screen, void*) {
     if (pad & ~was & (1u << 15 | 1u << 19)) left = true;
     if (pad & ~was & (1u << 13 | 1u << 17)) right = true;
     was = pad;
-    if (page == Page::Host) {
-        if (const int arrow = click::Arrow()) (arrow < 0 ? left : right) = true, row = -1;   // clicked beside the value: like the key
-        if (Edge('A')) left = true;
-        if (Edge('D')) right = true;
-    }
     const int at = At<int16_t>(list, 0x28);
+    if (page == Page::Host || (page == Page::Join && g_linked)) {
+        if (const int arrow = click::Arrow()) (arrow < 0 ? left : right) = true, row = -1;   // clicked beside the value: like the key
+        if (RowAt(at) == Name) Type(true);
+        else {
+            if (Edge('A')) left = true;
+            if (Edge('D')) right = true;
+        }
+    }
     if (page == Page::Choose) {
         if (uint32_t v = 0; row != 1 && !Test() && keep::Get("OnlineDifficulty", v) && v < 3) g_difficulty = static_cast<int>(v);
         if (uint32_t v = 0; row != 1 && keep::Get("OnlineTeam", v) && v < 2) g_team = static_cast<int>(v);
-        if (uint32_t v = 0; row != 1 && keep::Get("OnlineHostIsPlayer2", v)) g_swap = v == 1;   // (a joined game had its host's)
+        if (uint32_t v = 0; row != 1 && keep::Get("OnlineLater", v) && v < 2) g_later = v != 0;
+        if (static bool loaded = false; !loaded && !Test()) loaded = true, LoadOwners();
         if (row == 0) Host();
         if (row == 1) g_page = Page::Join, Say("");
         if (row == 2 && TestShown()) TestHere();
@@ -647,10 +958,20 @@ int __fastcall Update(void* screen, void*) {
         const int n = static_cast<int>(g_levels.size());
         const int step = (left ? -1 : 0) + (right ? 1 : 0);
         const Row picked = RowAt(row), on = RowAt(at);
-        if (n && (row == 0 || (step && at == 0))) g_mission = (g_mission + (row == 0 ? 1 : step) + n) % n;
-        if (row == 1 || (step && at == 1)) g_difficulty = (g_difficulty + (row == 1 ? 1 : step) + 3) % 3, keep::Set("OnlineDifficulty", static_cast<uint32_t>(g_difficulty));
+        if (n && (picked == Mission || (step && on == Mission))) g_mission = (g_mission + (picked == Mission ? 1 : step) + n) % n;
+        if (picked == Difficulty || (step && on == Difficulty)) g_difficulty = (g_difficulty + (picked == Difficulty ? 1 : step) + 3) % 3, keep::Set("OnlineDifficulty", static_cast<uint32_t>(g_difficulty));
         if (picked == Team || (step && on == Team)) g_team = 1 - g_team, keep::Set("OnlineTeam", static_cast<uint32_t>(g_team));
-        if (picked == Who || (step && on == Who)) g_swap = !g_swap, keep::Set("OnlineHostIsPlayer2", g_swap);
+        for (int r = 0; r < 4; ++r)
+            if (const Row it = static_cast<Row>(Soldier0 + r); picked == it || (step && on == it)) GiveTo(r, (Owners(PlayersNow())[r] + (picked == it ? 1 : step) + PlayersNow()) % PlayersNow());
+        if (picked == Later || (step && on == Later)) g_later = !g_later, keep::Set("OnlineLater", g_later);
+        if (picked == Settings) g_sub = Sub::Settings;
+        if (picked == Back) g_sub = Sub::Players, SaveName();
+        if (picked == Remove) RemoveGuest(g_about), g_sub = Sub::Players;
+        if (picked >= Player0 && picked <= Player3) {
+            const size_t who = picked - Player0;
+            if (who <= g_guests.size()) g_sub = Sub::Soldiers, g_about = who ? g_guests[who - 1].id : 0;
+            else Say("THIS PLACE IS FREE - INVITE A FRIEND");
+        }
         if (!g_local) ShowFriends(on == Invite ? step : 0);
         if (picked == Invite) InviteFriend();
         if (picked == Distance || (step && on == Distance)) {
@@ -659,17 +980,26 @@ int __fastcall Update(void* screen, void*) {
             g_distance = kDistances[(d + (picked == Distance ? 1 : step) + 4) % 4];
         } else if (picked == Address) Copy(g_ownAddresses.substr(0, g_ownAddresses.find(' '))), Say("ADDRESS COPIED");
         if (picked == Go) {
-            if (g_linked) PressStart();
+            static DWORD asked = 0;
+            const bool ready = g_local || std::all_of(g_guests.begin(), g_guests.end(), [](const Guest& g) { return g.ready; });
+            if (g_linked && !ready && (!asked || GetTickCount() - asked > 6000)) asked = GetTickCount() | 1, Say("NOT EVERYBODY IS READY - PRESS AGAIN TO START ANYWAY");
+            else if (g_linked) PressStart();
             else if (g_local) {
                 if (features::LocalTestOtherRuns()) g_startWhenHere = true, Say("STARTS AS SOON AS PLAYER 2'S WINDOW IS READY ...");
                 else TestHere();
             }
             else if (net::sock == INVALID_SOCKET) Host();
-            else Say("NOBODY HAS JOINED YET");
+            else if (!g_later) Say("NOBODY HAS JOINED YET");
+            else if (!asked || GetTickCount() - asked > 6000) asked = GetTickCount() | 1, Say("NOBODY HAS JOINED YET - PRESS AGAIN TO START ALONE, OTHERS CAN JOIN LATER");
+            else PressStart();
         }
+    } else if (page == Page::Join && g_linked) {
+        if (RowAt(row) == Ready || ((left || right) && RowAt(at) == Ready)) g_ready = !g_ready, g_sentAt = 0;
     } else if (page == Page::Join) {
-        if (!g_steamLobby) Type();
-        if (row >= 0 && !g_linked && !(g_steamLobby && net::sock != INVALID_SOCKET)) g_steamLobby ? ConnectSteam(g_steamLobby) : Connect();
+        const Row on = RowAt(at);
+        if (!g_steamLobby || on == Name) Type(on == Name);
+        if (RowAt(row) == Go || RowAt(row) == Address)
+            if (!(g_steamLobby && net::sock != INVALID_SOCKET)) g_steamLobby ? ConnectSteam(g_steamLobby) : Connect();
     }
     Talk();
     if (g_local && g_startWhenHere && g_linked) g_startWhenHere = false, PressStart();
@@ -679,15 +1009,55 @@ int __fastcall Update(void* screen, void*) {
     }
     if (reinterpret_cast<int(__cdecl*)(int)>(kBackPressed)(0) && !features::KeyHeld(VK_BACK)) {
         if (g_page == Page::Choose) SetState(features::kStateMultiplayer);
+        else if (g_page == Page::Host && g_sub != Sub::Players) g_sub = Sub::Players, SaveName();
         else {
             Leave(), g_page = Page::Choose, g_steamLobby = 0, Say("");
             if (g_local) g_local = g_startWhenHere = false, features::LocalTestEnd();
         }
     }
-    if (g_page != page) Fill(screen);
+    if (g_sub == Sub::Soldiers && g_about && std::none_of(g_guests.begin(), g_guests.end(), [](const Guest& g) { return g.id == g_about; })) g_sub = Sub::Players, g_about = 0;
+    if (g_page != page || Rows() != g_filled) Fill(screen);
     return 0;
 }
 
+// The players' rows: number, name, soldiers, how he is connected, ready.
+void DrawPlayers(void* list, void* font) {
+    Person all[net::kMaxPlayers];
+    if (g_page == Page::Host) People(all);
+    else memcpy(all, g_people, sizeof all);
+    const int players = g_page == Page::Host ? PlayersNow() : g_there, you = g_page == Page::Host ? 0 : g_you;
+    const uint8_t* owner = g_page == Page::Host ? Owners(players) : g_theirOwners;
+    static constexpr uint32_t kColours[4] = {0xFF40E040, 0xFFFFE040, 0xFF40C0FF, 0xFFFF80C0};   // (as on the map)
+    const auto s = [&](int o) { return static_cast<float>(At<int16_t>(list, o)); };
+    const float w = s(0x32), h = s(0x34), x = s(0x3A), cap = static_cast<float>(overlay::TextWidth(font, "M"));
+    for (int i = 0; RowAt(i) != NoRow; ++i) {
+        const int p = RowAt(i) - Player0;
+        if (p < 0 || p > 3) continue;
+        const float y = s(0x3C) + s(0x38) * i;
+        const int base = static_cast<int>(y + h * 0.5f + cap * 0.5f);
+        const bool there = all[p].way != Nobody;
+        const auto column = [&](float from, float to, const std::string& text, uint32_t colour) {
+            overlay::DrawLabel(font, overlay::Fit(font, text, w * (to - from)).c_str(), static_cast<int>(x + w * from), base, colour);
+        };
+        const float mark[1][4] = {{x + w * 0.03f, y + h * 0.5f - cap * 0.4f, cap * 0.8f, cap * 0.8f}};
+        overlay::FillRects(mark, 1, there ? kColours[p] : 0xFF606858);
+        const std::string own = p == you ? std::string(" (") + lang::Tr("YOU") + ")" : "";
+        column(0.06f, 0.36f, there ? overlay::Fit(font, NameOnRow(p), w * 0.3f - overlay::TextWidth(font, own.c_str())) + own : "FREE", !there ? 0xFF909880 : p == you ? 0xFFE0D878 : 0xFFFFFFFF);
+        if (!there) continue;
+        std::string who;
+        for (int r = 0; r < 4; ++r)
+            if (owner[r] == p) who += (who.empty() ? "" : ", ") + std::string(kSoldiers[r]);
+        column(0.37f, 0.66f, who, 0xFFC8C8C8);
+        char way[32] = "HOST";
+        if (all[p].way != IsHost) snprintf(way, sizeof way, "%s %d MS", all[p].way == BySteam ? "STEAM" : "IP", all[p].ping);
+        column(0.67f, 0.85f, way, all[p].ping > 180 ? 0xFFFF8070 : all[p].ping > 100 ? 0xFFFFC83C : 0xFFC8C8C8);
+        if (all[p].way != IsHost && all[p].ready) column(0.86f, 0.98f, "READY", 0xFF70E070);
+    }
+#ifndef DS_DIST
+    static const Row* told = nullptr;
+    if (Test() && told != Rows()) told = Rows(), dslog::Write("Test: lobby rows from %.0f %.0f, %.0f x %.0f, one every %.0f", x, s(0x3C), w, h, s(0x38));
+#endif
+}
 void __fastcall Draw(void* screen, void*) {
     reinterpret_cast<void(__thiscall*)(void*, int, int)>(kDrawPanel)(screen, 6, 0);
     reinterpret_cast<void(__thiscall*)(void*, uint32_t, int)>(kDrawTitle)(screen, kTextTitle, 1);
@@ -697,16 +1067,37 @@ void __fastcall Draw(void* screen, void*) {
     void* font = overlay::MenuFont();
     if (!r || !font) return;
     const int W = *reinterpret_cast<const int*>(r + 0x40688), H = *reinterpret_cast<const int*>(r + 0x4068C);
-    const char* help = g_page == Page::Choose ? "ONE PLAYER HOSTS AND INVITES THE OTHER THROUGH STEAM - NOTHING ELSE TO SET UP"
+    if (RowAt(0) == Player0) DrawPlayers(list, font);
+    const char* help = g_page == Page::Choose ? "ONE PLAYER HOSTS AND INVITES UP TO THREE OTHERS THROUGH STEAM - NOTHING ELSE TO SET UP"
+                       : g_page == Page::Host && g_sub == Sub::Soldiers ? "LEFT AND RIGHT GIVE A SOLDIER TO ANOTHER PLAYER - EVERYBODY KEEPS AT LEAST ONE"
                        : g_local ? "TWO WINDOWS ON THIS PC: F10 GOES FROM ONE PLAYER TO THE OTHER"
-                       : g_page == Page::Join && g_steamLobby ? "THE HOST CHOOSES THE MISSION AND STARTS"
+                       : g_page == Page::Host && g_sub == Sub::Settings ? "WITHOUT STEAM THE OTHERS TYPE YOUR ADDRESS. YOUR NAME: JUST TYPE IT"
+                       : g_page == Page::Join && (g_steamLobby || g_linked) ? "THE HOST CHOOSES THE MISSION AND STARTS"
                        : g_page == Page::Join ? "INVITED THROUGH STEAM? JUST ACCEPT THERE. OR TYPE THE HOST'S ADDRESS OR PRESS CTRL+V, THEN CONNECT"
-                                              : "INVITE: CHOOSE A STEAM FRIEND WITH LEFT AND RIGHT, THEN ENTER. THE ADDRESS IS ONLY NEEDED WITHOUT STEAM";
-    const int line = overlay::TextWidth(font, "M") * 2, step = line * 4 / 5;
-    const int more = static_cast<int>(overlay::Wrap(font, help, W * 0.96f).size() + (g_status[0] ? overlay::Wrap(font, g_status, W * 0.96f).size() : 1)) - 2;   // lines more than the two: upwards
-    int y = static_cast<int>(H * 0.84f) - std::max(0, more) * step;
-    y += (overlay::DrawCentred(font, help, W, y, step, 0xFFC8C8C8) - 1) * step + line;
-    if (g_status[0]) overlay::DrawCentred(font, g_status, W, y, step, 0xFFE0D878);
+                                              : "ENTER ON A PLAYER: SOLDIERS, REMOVE. INVITE: LEFT AND RIGHT, THEN ENTER";
+    // Below the panel, in a box of its own as big as the text needs, between the game's SELECT and BACK in the corners.
+    int rows = 0;
+    while (RowAt(rows) != NoRow) ++rows;
+    const float cap = static_cast<float>(overlay::TextWidth(font, "M")), step = cap * 1.65f, top = At<int16_t>(list, 0x3C) + At<int16_t>(list, 0x38) * (rows - 1.0f) + At<int16_t>(list, 0x34) + H * 0.054f;   // (the panel's lower edge)
+    const auto even = [&](const char* text) {   // lines about as long as each other, not one word left over
+        auto lines = overlay::Wrap(font, text, W * 0.66f);
+        for (float part = 0.62f; lines.size() > 1 && part > 0.34f; part -= 0.04f) {
+            auto next = overlay::Wrap(font, text, W * part);
+            if (next.size() > lines.size()) break;
+            lines.swap(next);
+        }
+        return lines;
+    };
+    const auto lines = even(help), status = g_status[0] ? even(g_status) : std::vector<std::string>();
+    float wide = 0;
+    for (const auto* all : {&lines, &status})
+        for (const std::string& l : *all) wide = std::max(wide, static_cast<float>(overlay::TextWidth(font, l.c_str())));
+    const float high = step * static_cast<float>(lines.size() + status.size()) + cap * 0.9f, from = std::min(std::max(top, H * 0.82f), H * 0.995f - high);
+    const float box[1][4] = {{(W - wide) / 2 - cap, from, wide + cap * 2, high}};
+    overlay::FillRects(box, 1, 0xA0101408);
+    float y = from + cap * 0.45f + step * 0.8f;
+    for (const auto* all : {&lines, &status})
+        for (const std::string& l : *all) overlay::DrawLabel(font, l.c_str(), static_cast<int>((W - overlay::TextWidth(font, l.c_str())) / 2), static_cast<int>(y), all == &status ? 0xFFE0D878 : 0xFFC8C8C8), y += step;
 }
 
 void Build() {
@@ -749,7 +1140,7 @@ void DrawWaiting() {
         overlay::FillRects(all, 1, 0xFF000000);
     }
     Panel(g_black ? "WAITING FOR THE OTHER PLAYER TO LOAD" : "WAITING FOR THE OTHER PLAYER", 0.42f);
-    Panel("ESC: PLAY ON ALONE", 0.56f);
+    Panel(net::Lines() > 1 ? "ESC: PLAY ON WITHOUT THEM" : "ESC: PLAY ON ALONE", 0.56f);
     const float s = h * 0.012f;   // something that moves
     const int on = static_cast<int>(GetTickCount64() / 250 % 5);
     for (int i = 0; i < 5; ++i) {
@@ -757,7 +1148,35 @@ void DrawWaiting() {
         overlay::FillRects(dot, 1, i == on ? 0xFFE0D878 : 0xFF403C24);
     }
 }
+// Catching up with a running game: how far, and a way out.
+float g_share = 0;
+void DrawJoining() {
+    const auto* r = Global<const uint8_t*>(0x63C924);
+    if (!r) return;
+    const float w = static_cast<float>(*reinterpret_cast<const int*>(r + 0x40688)), h = static_cast<float>(*reinterpret_cast<const int*>(r + 0x4068C));
+    const float all[1][4] = {{0, 0, w, h}}, bar[1][4] = {{w * 0.3f, h * 0.52f, w * 0.4f, h * 0.02f}}, done[1][4] = {{w * 0.3f, h * 0.52f, w * 0.4f * g_share, h * 0.02f}};
+    overlay::FillRects(all, 1, 0xFF000000), overlay::FillRects(bar, 1, 0xFF403C24), overlay::FillRects(done, 1, 0xFFE0D878);
+    Panel("JOINING THE GAME - CATCHING UP WITH THE OTHERS", 0.42f);
+    Panel("ESC: BACK TO THE MENU", 0.56f);
+}
+// Back to the main menu, at the end of a frame, when the game itself does such things (as its own QUIT does, 0x480B0A and 0x40FCE5).
+bool g_toMenu = false;
+std::string g_comeAddress;             // from there on to this host, or into this lobby of Steam's
+uint64_t g_comeLobby = 0;
+bool g_comeTold = false;
+void Menu() {
+    if (!g_toMenu || Global<uint8_t>(0x60EC8C)) return;
+    g_toMenu = false;
+    strcpy_s(Global<char*>(kNextLevel), 256, "FrontEnd.dll");
+    reinterpret_cast<void(__cdecl*)(int)>(0x40A320)(0);
+    reinterpret_cast<void(__thiscall*)(void*)>(0x4576C0)(Global<void*>(kCampaign));
+    reinterpret_cast<void(__cdecl*)(int)>(0x4475B0)(1);
+    reinterpret_cast<void(__thiscall*)(void*)>(0x457840)(Global<void*>(kCampaign));
+    Global<uint8_t>(0x60EC8C) = 1;
+    SetState(1);
+}
 void LateDraw() {
+    Menu();
     static const char* shown = nullptr;
     const bool show = net::notice && static_cast<LONGLONG>(GetTickCount64() - net::noticeAt) < 8000;
     if (const char* now = show ? net::notice : nullptr; now != shown) dslog::Write("Message: %s", now ? now : "(gone)"), shown = now;
@@ -800,19 +1219,30 @@ void RunTest() {
     }
     if (!strcmp(v, "menu") || (step == 1 && !strcmp(v, "choose"))) return;
     if (step == 0 && state == kStateMainMenu) {
-        if (const char* t = testenv("DS_TEAM")) g_team = atoi(t) & 1, g_swap = atoi(t) & 2;   // 1 = US, 2 = the host is player 2
+        if (const char* t = testenv("DS_TEAM")) {   // 1 = US, 2 = the host has Foley and Jones
+            g_team = atoi(t) & 1;
+            if (atoi(t) & 2) for (int r = 0; r < 4; ++r) g_owners[0][r] = static_cast<uint8_t>(1 - r % 2);
+        }
+        if (const char* t = testenv("DS_SOLDIERS"); t && strlen(t) >= 5 && *t >= '2' && *t <= '4')   // "31020": three players, Bradley player 2's, Foley player 1's ...
+            for (int r = 0; r < 4; ++r) g_owners[*t - '2'][r] = static_cast<uint8_t>(t[1 + r] - '0');
+        if (const char* o = testenv("DS_LATER")) g_later = *o != '0';
         if (const char* c = testenv("DS_CHEATS")) features::SetCheatBits(atoi(c));
         SetState(kState), step = 1, wait = 0;
     } else if (step == 1 && state == kState) {
         if (sscanf(v, "host,%d,%d,%d", &g_mission, &g_difficulty, &g_port) >= 2) Host();
         else if (sscanf(v, "here,%d,%d,%d", &g_mission, &g_difficulty, &g_distance) == 3) TestHere(), g_startWhenHere = features::LocalTestOtherRuns();
         else if (strncmp(v, "join,", 5) == 0) g_page = Page::Join, g_address = v + 5, Connect();
+        if (const char* n = testenv("DS_NAME")) g_name = n;
+        if (const char* sub = testenv("DS_SUB"); sub && g_page == Page::Host) g_sub = *sub == 's' ? Sub::Settings : Sub::Soldiers;
         Fill(g_screen);
         step = 2, wait = 0;
-    } else if (static bool sent = false; step == 2 && g_page == Page::Host && !g_linked && !sent && testenv("DS_STEAM") && !strcmp(testenv("DS_STEAM"), "invite") && steam::CanInvite() && g_friend) {
-        sent = true, InviteFriend(), dslog::Write("Test: %s", g_status);   // (only ever with the stand-in for Steam)
-    } else if (step == 2 && g_page == Page::Host && !g_local && g_linked && wait > 240) {
-        PressStart(), step = -1;
+    } else if (static bool sent = false; step == 2 && g_page == Page::Host && !sent && testenv("DS_STEAM") && !strcmp(testenv("DS_STEAM"), "invite") && steam::CanInvite() && g_friend) {
+        sent = true;                                        // (only ever with the stand-in for Steam)
+        for (int i = 0, n = testenv("DS_INVITES") ? atoi(testenv("DS_INVITES")) : 1; i < n && i < static_cast<int>(g_friends.size()); ++i) g_friend = g_friends[i].id, InviteFriend();
+        dslog::Write("Test: invited");
+    } else if (step == 2 && g_page == Page::Host && !g_local && static_cast<int>(g_guests.size()) >= (testenv("DS_GUESTS") ? atoi(testenv("DS_GUESTS")) : 1) && wait > 240) {
+        if (static bool done = false; !done && testenv("DS_REMOVE")) done = true, wait = 0, RemoveGuest(g_guests[atoi(testenv("DS_REMOVE")) - 2].id);
+        else PressStart(), step = -1;
     }
     static const bool twice = testenv("DS_LOBBYTWICE") != nullptr;   // a second game in the same window
     static bool played = false;
@@ -887,67 +1317,156 @@ void RunActions() {
 }  // namespace
 
 void net::SayGoodbye() {
-    for (int i = 0; i < 4; ++i) SendTo(peer, Bye);
+    SayToAll(Bye, 4);
+}
+void net::SayGoodbye(int player) {   // the host: to this one
+    for (size_t i = 0; i < g_guests.size(); ++i)
+        for (int n = 0; n < 4 && PlayerOfGuest(i) == player; ++n) SendTo(static_cast<int>(i), Bye);
 }
 void net::OnLobbyPacket(const void* data, int size) {
     Lobby p;
     if (size != sizeof p) return;
     memcpy(&p, data, sizeof p);
-    if (p.magic == kMagic && p.kind == Bye && p.session == g_session && p.guest == g_guest)
-        GoAlone("THE OTHER PLAYER LEFT - YOU PLAY ON ALONE", false);
+    if (p.magic != kMagic || p.kind != Bye || p.session != g_session) return;
+    constexpr const char* kLeft = "THE OTHER PLAYER LEFT - YOU PLAY ON ALONE";
+    if (g_guest && p.guest == g_guest) return GoAlone(kLeft, false);
+    for (size_t i = 0; i < g_guests.size(); ++i)
+        if (g_guests[i].id == p.guest && p.guest) return LinkLost(PlayerOfGuest(i), kLeft);
+}
+// The host, while playing: somebody who isn't in the game (yet) says hello. The first free seat is kept for him, and he is told where the
+// game is; the rest is between his netjoin.cpp and ours.
+void net::OnStranger(const void* data, int size, const sockaddr_in& from) {
+    Lobby p;
+    if (size != sizeof p) return;
+    memcpy(&p, data, sizeof p);
+    if (p.magic != kMagic || !p.guest) return;
+    g_from = from;
+    size_t i = 0;
+    while (i < g_guests.size() && g_guests[i].id != p.guest) ++i;
+    const bool known = i < g_guests.size();
+    if (p.kind == Bye && known && p.session == g_session && Same(from, g_guests[i].at)) return SeatFree(PlayerOfGuest(i));
+    if (p.kind != Hello) return;
+    if (p.version != kVersion) return RefuseHim(OtherVersion, p.guest);
+    if (p.mods != g_mods) return RefuseHim(OtherMods, p.guest);
+    if (std::count(g_removed.begin(), g_removed.end(), p.guest) || (steam::Is(from) && std::count(g_removedAccounts.begin(), g_removedAccounts.end(), from.sin_addr.s_addr))) return RefuseHim(Removed, p.guest);
+    if (!OpenGame()) return RefuseHim(Closed, p.guest);
+    if (!SaneLook(p.look)) return;
+    if (!known) {
+        for (i = 0; i < g_guests.size() && (g_guests[i].id || Occupied(PlayerOfGuest(i))); ++i) {}
+        if (i == g_guests.size()) return RefuseHim(Full, p.guest);
+        g_guests[i] = Guest{p.guest};
+        notice = "A PLAYER IS JOINING", noticeAt = GetTickCount64();
+        dslog::Write("Online co-op: somebody joins the running game as player %d", PlayerOfGuest(i) + 1);
+    }
+    Guest& g = g_guests[i];
+    g.at = from, g.look = p.look;
+    ComerHere(PlayerOfGuest(i));
+    SafeName(g.name, p.name, sizeof p.name), SetName(PlayerOfGuest(i), g.name);
+    Lobby a{};
+    a.magic = kMagic, a.version = kVersion, a.kind = Welcome, a.running = TapeRuns() ? 1 : 2, a.guest = p.guest, a.session = g_session, a.clock = steam::Ticks();
+    a.difficulty = static_cast<uint8_t>(g_difficulty), a.team = static_cast<uint8_t>(g_team), a.seats = a.players = static_cast<uint8_t>(features::NetPlayers()), a.you = static_cast<uint8_t>(PlayerOfGuest(i));
+    a.mission = static_cast<uint32_t>(g_mission), memcpy(a.owner, Owners(1), sizeof a.owner), People(a.people);
+    Put(from, &a, sizeof a);
+}
+int net::SeatOf(uint64_t guest, const sockaddr_in& from) {
+    for (size_t i = 0; guest && i < g_guests.size(); ++i)
+        if (g_guests[i].id == guest && Same(g_guests[i].at, from)) return PlayerOfGuest(i);
+    return 0;
+}
+bool net::ComerAt(int seat, sockaddr_in& at) {
+    if (seat < 1 || seat > static_cast<int>(g_guests.size()) || !g_guests[seat - 1].id) return false;
+    at = g_guests[seat - 1].at;
+    return true;
+}
+void net::SeatFree(int player) {
+    if (player < 1 || player > static_cast<int>(g_guests.size())) return;
+    g_guests[player - 1] = Guest{}, SetName(player, "");
+}
+void net::Sweep() {
+    for (int seat = 1; seat <= static_cast<int>(g_guests.size()); ++seat)
+        if (g_guests[seat - 1].id && !Occupied(seat) && ComerSilence(seat) > 90000) dslog::Write("Online co-op: player %d never arrived", seat + 1), SeatFree(seat);
+}
+void net::ToMenu(const char* why, bool again) {
+    if (why) notice = why, noticeAt = GetTickCount64();
+    g_toMenu = true, g_comeTold = true;
+    if (again) g_comeLobby = g_steamLobby, g_comeAddress = g_steamLobby ? "" : g_address;
+    dslog::Write("Online co-op: back to the menu%s", again ? ", and once more to the same host" : "");
+}
+void net::Joining(uint32_t frame, uint32_t of) {
+    g_share = of ? std::clamp(static_cast<float>(frame) / of, 0.0f, 1.0f) : 0.0f;
+    features::DrawNothing(false);
+    features::StillPicture(&DrawJoining);
 }
 
 void* features::OnlineScreen() { return g_built ? g_screen : nullptr; }
 features::Online features::OnlineNow() {
-    static ULONGLONG at = 0;
-    static std::string name;   // (asking Steam goes through the whole list of friends)
     Online o;
     o.open = net::Active() || g_page != Page::Choose || g_linked;
-    if (!o.open) return at = 0, o;
+    if (!o.open) return o;
     o.playing = net::Playing(), o.alone = o.playing && net::Alone();
-    o.me = net::Active() ? NetMe() : g_page == Page::Join, o.here = !o.alone && (net::Active() || g_linked);
+    o.me = net::Active() ? NetMe() : g_page == Page::Join ? g_you : 0, o.here = !o.alone && (net::Active() || g_linked);
     o.ping = net::Active() ? net::Ping() : g_linked && g_roundTrip > 0 ? g_roundTrip : -1.0;
     o.delay = net::Active() ? net::Delay() : 0;
-    const bool through = steam::Is(net::Active() ? net::peer : g_from);
-    if (o.here) o.way = through ? steam::Relayed() ? "Steam relay" : "Steam, direct" : "direct";
-    if (!at || GetTickCount64() - at > 3000) at = GetTickCount64(), name = o.here && through ? steam::HostName() : "";
-    o.name = name;
+    o.players = !o.here ? 1 : net::Active() ? NetPlayers() : g_page == Page::Join ? g_there : PlayersNow();
+    o.count = o.players;
+    for (int i = 0; net::Active() && i < o.players; ++i) o.count -= SeatEmpty(i);
+    const sockaddr_in& at = net::Active() ? net::peer : g_from;
+    if (o.here) o.way = steam::Is(at) ? steam::Relayed(at) ? "Steam relay" : "Steam, direct" : "direct";
+    for (int i = 0; i < o.players; ++i) o.names[i] = net::Active() ? net::NameOf(i) : NameOnRow(i);
     return o;
+}
+std::string features::InviteRow(int step, bool send) {
+    bool room = false;
+    for (int i = 1; net::OpenGame() && i < NetPlayers(); ++i) room |= !net::Occupied(i);
+    if (!room || !steam::CanInvite()) return "";
+    ShowFriends(step);
+    if (send) InviteFriend();
+    char text[128];
+    InviteText(text, sizeof text);
+    return text;
 }
 uint32_t features::OnlineItemText() { return kTextItem; }
 const char* features::OnlineText(uint32_t hash) {
     if (hash == kTextItem) return "ONLINE CO-OP";
-    if (hash == kTextTitle) return g_local ? "TEST ON THIS PC" : g_page == Page::Host ? "HOST A GAME" : g_page == Page::Join ? "JOIN A GAME" : "ONLINE CO-OP";
+    if (hash == kTextTitle) return g_local ? "TEST ON THIS PC" : g_page == Page::Host && g_sub == Sub::Soldiers ? "WHO PLAYS WHOM" : g_page == Page::Host && g_sub == Sub::Settings ? "SETTINGS" : g_page == Page::Host ? "HOST A GAME" : g_page == Page::Join ? "JOIN A GAME" : "ONLINE CO-OP";
     if (hash < kTextRow0 || hash >= kTextRow0 + kRows) return nullptr;
     static char rows[kRows][128];
     static const char* const kDifficulties[] = {"EASY", "NORMAL", "HARD"};
     const int i = static_cast<int>(hash - kTextRow0);
     char* out = rows[i];
     if (g_page == Page::Choose) return i == 0 ? "HOST A GAME" : i == 1 ? "JOIN A GAME" : "TEST ON THIS PC";
-    if (g_page == Page::Join) {
-        if (g_steamLobby && i == 0) {
-            snprintf(out, sizeof rows[i], "THROUGH STEAM:  %s", steam::HostName().c_str());
-            return out;
-        }
-        if (i == 1) return g_guest && !g_linked ? "CONNECTING ..." : g_linked ? "CONNECTED" : "CONNECT";
-        snprintf(out, sizeof rows[i], "ADDRESS:  %s%s", g_address.c_str(), GetTickCount() / 500 % 2 ? "_" : " ");
+    const Row row = RowAt(i);
+    if (row == Mission) snprintf(out, sizeof rows[i], "MISSION:  < %s >", g_levels.empty() ? "NONE" : g_levels[g_mission].title.c_str());
+    if (row == Difficulty) snprintf(out, sizeof rows[i], "DIFFICULTY:  < %s >", kDifficulties[g_difficulty]);
+    if (row == Later) return g_later ? "OTHERS CAN JOIN LATER:  < YES >" : "OTHERS CAN JOIN LATER:  < NO >";
+    if (row == Team) snprintf(out, sizeof rows[i], "TEAM:  < %s >", g_team ? "US DELTA FORCE" : "SAS");
+    if (row >= Soldier0 && row <= Soldier3) {
+        const int player = Owners(PlayersNow())[row - Soldier0];
+        const std::string name = NameOnRow(player);
+        snprintf(out, sizeof rows[i], player ? "%s:  < %s >" : "%s:  < %s - YOU >", kSoldiers[row - Soldier0], name.empty() ? "PLAYER 2" : name.c_str());
+    }
+    if (row == Invite) InviteText(out, sizeof rows[i]);
+    if (row == Distance) snprintf(out, sizeof rows[i], g_distance ? "PRETEND DISTANCE:  < %d MS >" : "PRETEND DISTANCE:  < NONE >", g_distance);
+    const char* caret = GetTickCount() / 500 % 2 ? "_" : " ";
+    const bool typing = g_built && RowAt(At<int16_t>(At<void*>(g_screen, 8), 0x28)) == row;
+    if (row >= Player0 && row <= Player3) return " ";   // (DrawPlayers)
+    if (row == Settings || row == Game) snprintf(out, sizeof rows[i], "GAME:  %s - %s - %s", g_levels.empty() ? "NONE" : g_levels[g_mission].title.c_str(), kDifficulties[g_difficulty], g_team ? "US DELTA FORCE" : "SAS");
+    if (row == Ready) return g_ready ? "READY:  < YES >" : "READY:  < NO >";
+    if (row == Remove) {
+        std::string name;
+        for (size_t g = 0; g < g_guests.size(); ++g)
+            if (g_guests[g].id == g_about) name = NameOnRow(PlayerOfGuest(g));
+        snprintf(out, sizeof rows[i], "REMOVE:  %s", name.c_str());
+    }
+    if (row == Name) snprintf(out, sizeof rows[i], "YOUR NAME:  %s%s", g_name.empty() && !typing ? steam::OwnName().c_str() : g_name.c_str(), typing ? caret : "");
+    if (g_page == Page::Join && row == Address) {
+        if (g_steamLobby) snprintf(out, sizeof rows[i], "THROUGH STEAM:  %s", steam::NameOf(steam::HostOfLobby()).c_str());
+        else snprintf(out, sizeof rows[i], "ADDRESS:  %s%s", g_address.c_str(), typing ? caret : " ");
         return out;
     }
-    if (i == 0) snprintf(out, sizeof rows[i], "MISSION:  < %s >", g_levels.empty() ? "NONE" : g_levels[g_mission].title.c_str());
-    if (i == 1) snprintf(out, sizeof rows[i], "DIFFICULTY:  < %s >", kDifficulties[g_difficulty]);
-    const Row row = RowAt(i);
-    if (row == Team) snprintf(out, sizeof rows[i], "TEAM:  < %s >", g_team ? "US DELTA FORCE" : "SAS");
-    if (row == Who) snprintf(out, sizeof rows[i], "YOU ARE:  < PLAYER %s >", g_swap ? "2 - FOLEY, JONES" : "1 - BRADLEY, CONNORS");
-    if (row == Invite) {
-        const char* name = nullptr;
-        bool here = false;
-        for (const auto& f : g_friends)
-            if (f.id == g_friend) name = f.name.c_str(), here = f.here;
-        if (name) snprintf(out, sizeof rows[i], "INVITE:  < %s%s >", name, g_friend == g_invited ? " - INVITED" : here ? " - IN THIS GAME" : "");
-        else snprintf(out, sizeof rows[i], "INVITE:  %s", steam::CanInvite() ? "NO STEAM FRIEND IS ONLINE" : "THROUGH STEAM");
-    }
-    if (row == Distance) snprintf(out, sizeof rows[i], g_distance ? "PRETEND DISTANCE:  < %d MS >" : "PRETEND DISTANCE:  < NONE >", g_distance);
+    if (g_page == Page::Join && row == Go) return g_guest ? "CONNECTING ..." : "CONNECT";
     if (row == Address) snprintf(out, sizeof rows[i], "YOUR ADDRESS:  %s", g_ownAddresses.c_str());
+    if (row == Back) return "BACK";
     if (row == Go) return "START THE GAME";
     return out;
 }

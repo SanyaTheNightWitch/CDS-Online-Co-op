@@ -77,7 +77,7 @@ int __cdecl PickPhysics() {
 // The host's cheats and time of day, and each player's tank settings hold for both while the session lasts.
 net::Rules net::OwnRules() {
     Rules r{};
-    for (int p = 0; p < 2; ++p) {
+    for (int p = 0; p < kMaxPlayers; ++p) {
         int tank[8];
         features::TankPercents(p, tank);
         for (int i = 0; i < 8; ++i) r.tank[p][i] = static_cast<uint16_t>(tank[i]);
@@ -101,8 +101,8 @@ void net::UseRules(const Rules* rules, int me, bool host) {
     }
     const Rules r = rules ? *rules : own;
     changed = rules != nullptr;
-    int tank[2][8];
-    for (int p = 0; p < 2; ++p) {
+    int tank[kMaxPlayers][8];
+    for (int p = 0; p < kMaxPlayers; ++p) {
         for (int i = 0; i < 8; ++i) tank[p][i] = r.tank[p][i];
         features::SetTankPercents(p, tank[p]);
     }

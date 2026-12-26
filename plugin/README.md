@@ -1,4 +1,4 @@
-> This is the readme of DesertStormFix, which this plugin is based on. For CDS Online Co-op see the [main readme](../README.md) and [BUILD.md](../BUILD.md).
+> This is the readme of DesertStormFix, which this plugin is based on. For the four-player test see the [main readme](../README.md) and [BUILD.md](../BUILD.md).
 
 # ConflictDesertStormPatch
 Patch for the PC version of Conflict: Desert Storm, adding 16x9 support, controller support, split-screen and more

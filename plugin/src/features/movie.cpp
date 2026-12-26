@@ -307,7 +307,7 @@ int LuaLabelWidth(lua_State* L) {
 int LuaKeyDown(lua_State* L) {
     if (features::NetPlayers()) {   // online: that player's keys (none named = the host's), on both PCs in the same frame
         const int player = static_cast<int>(luaL_optinteger(L, 2, 0));
-        luaL_argcheck(L, player >= 0 && player < 2, 2, "player 0 or 1 expected");
+        luaL_argcheck(L, player >= 0 && player < 4, 2, "player 0 to 3 expected");
         lua_pushboolean(L, features::NetKey(static_cast<int>(luaL_checkinteger(L, 1)), reinterpret_cast<const uint8_t*>(0x60F5B8 + player * 0x478)) && !features::CustomiseOpen());
         return 1;
     }
@@ -318,7 +318,7 @@ int LuaKeyDown(lua_State* L) {
 
 // game.pad_menu(player, open): the script has a menu that a pad can work, and whether that player has it open.
 int LuaPadMenu(lua_State* L) {
-    const int mine = features::NetPlayers() >= 2 && features::NetPlayer() == 1 ? 1 : 0;
+    const int mine = features::NetPlayers() >= 2 ? features::NetPlayer() : 0;
     if (luaL_checkinteger(L, 1) == mine) features::SetPadMenu(true, lua_toboolean(L, 2) != 0);
     return 0;
 }
@@ -334,14 +334,14 @@ int LuaCutscene(lua_State* L) {
     return 1;
 }
 
-// game.players() -> 2 in an online game, else 1. game.local_player() -> whose PC this is, 0 or 1: only for what is drawn, never
+// game.players() -> 2 to 4 in an online game, else 1. game.local_player() -> whose PC this is, from 0: only for what is drawn, never
 // for what happens, or the two games go apart.
 int LuaPlayers(lua_State* L) {
-    lua_pushinteger(L, features::NetPlayers() >= 2 ? 2 : 1);
+    lua_pushinteger(L, features::NetPlayers() >= 2 ? features::NetPlayers() : 1);
     return 1;
 }
 int LuaLocalPlayer(lua_State* L) {
-    lua_pushinteger(L, features::NetPlayers() >= 2 && features::NetPlayer() == 1 ? 1 : 0);
+    lua_pushinteger(L, features::NetPlayers() >= 2 ? features::NetPlayer() : 0);
     return 1;
 }
 

@@ -425,7 +425,7 @@ void features::ProbeLevelStart(const char* level) {
     // The players' blocks: mouse movement adds up in +0x44C while "the mouse was used last" (+0x458) is set, and goes on as
     // a pushed stick (+0x5C). A new mission doesn't clear it, and after a mission each PC's own mouse moved it. Also the
     // places last aimed at (+0x388, +0x39C).
-    for (uint32_t block = 0x60F5B8; block < 0x60F5B8 + 2 * 0x478; block += 0x478) {
+    for (uint32_t block = 0x60F5B8; block < 0x60F5B8 + 4 * 0x478; block += 0x478) {
         memset(reinterpret_cast<void*>(block + 0x40), 0, 0x28), memset(reinterpret_cast<void*>(block + 0x44C), 0, 0x10);
         memset(reinterpret_cast<void*>(block + 0x388), 0, 12), memset(reinterpret_cast<void*>(block + 0x39C), 0, 12);
     }
@@ -483,7 +483,7 @@ void LogCarried() {
     }
     static const bool carry = testenv("DS_CARRY") != nullptr;   // tests: what the players carry
     if (carry && features::ProbeTest() && (g_tick == 30 || g_tick % 300 == 0))
-        for (int p = 0; p < 2; ++p) {
+        for (int p = 0; p < 4; ++p) {
             auto* s = *reinterpret_cast<uint8_t**>(0x60F8C8 + p * 0x478);
             auto** inv = s ? *reinterpret_cast<uint8_t***>(s + 0x26B8) : nullptr;
             if (!inv) continue;
@@ -536,9 +536,9 @@ void features::ProbeFrame() {   // before each frame
             fclose(f);
             if ((f = fopen(LocalTest() == 2 ? "vars2.bin" : "vars.bin", "wb"))) fwrite(reinterpret_cast<const void*>(0x5E0000), 1, 0x757000 - 0x5E0000, f), fclose(f);
         }
-    static float walked[2], last[2][3];
+    static float walked[4], last[4][3];
     if (g_tick == 1) memset(walked, 0, sizeof walked);
-    for (int i = 0; i < 2 && ProbeTest(); ++i) {   // the players' soldiers: way walked
+    for (int i = 0; i < 4 && ProbeTest(); ++i) {   // the players' soldiers: way walked
         const uint8_t* s = *reinterpret_cast<uint8_t* const*>(0x60F5B8 + i * 0x478 + 0x310);
         const uint8_t* o = s ? *reinterpret_cast<uint8_t* const*>(s + 0x2C) : nullptr;
         if (!o) continue;
@@ -549,7 +549,7 @@ void features::ProbeFrame() {   // before each frame
     }
     if (g_tick % 300 == 0 && ProbeTest()) {
         auto unit = [](int i) { auto* s = *reinterpret_cast<uint8_t* const*>(0x60F5B8 + i * 0x478 + 0x310); return s ? *reinterpret_cast<const int*>(s + 8) : -1; };
-        dslog::Write("Probe: walked %.0f and %.0f, soldiers %d and %d", walked[0], walked[1], unit(0), unit(1));
+        dslog::Write("Probe: walked %.0f and %.0f, %.0f, %.0f, soldiers %d and %d, %d, %d", walked[0], walked[1], walked[2], walked[3], unit(0), unit(1), unit(2), unit(3));
     }
     LogCarried();
     if (g_tick % 300 == 0) dslog::Write("Probe: tick %u, front end 0x%X, cutscene %d", g_tick, *reinterpret_cast<uint32_t*>(0x617C18), *reinterpret_cast<uint8_t**>(0x63C948) ? (*reinterpret_cast<uint8_t**>(0x63C948))[0x1B8C] & 1 : -1);

@@ -544,7 +544,7 @@ local SHOWN = 12                                        -- missions on the scree
 local function new_menu()
     return {on = false, page = 1, cheat = 1, tank = 0, mission = 1, sure = false, state = {}, tick = 0, held = 0, selected = 1, keys = {}}
 end
-local menus = {[0] = new_menu(), new_menu()}
+local menus = {[0] = new_menu(), new_menu(), new_menu(), new_menu()}   -- up to four players
 local menu = menus[0]
 local function pages() return game.vehicle_hud and 4 or game.tank_setting and 3 or 2 end   -- older plugin: fewer
 
@@ -556,7 +556,7 @@ local function go_to_mission(m)
 end
 local vk_held = menu.keys
 
--- From here on everything is about player p (0 or 1): his menu, keys, chosen vehicle and soldier.
+-- From here on everything is about player p (0 to 3): his menu, keys, chosen vehicle and soldier.
 function turn_of(p)
     if p == who then return end
     menu.selected = selected
@@ -670,7 +670,7 @@ local function draw_hint()
     game.box(x0, y0, x0 + w + pad * 2, y0 + row * #lines + pad, 0x90101408)
     for i, t in ipairs(lines) do game.label(t, x0 + pad, y0 + pad * 0.5 + row * (i - 0.5) + cap * 0.5, 0xFFFFFFFF) end
 end
-local boxes                                             -- the sandbox's two (below)
+local boxes                                             -- the sandbox's, one a player (below)
 local function draw_all()                               -- one of them at most: in the camera the trainer is closed
     local mine = game.local_player and game.local_player() or 0
     if hint > 0 and not menus[mine].on and not boxes[mine].was_flying then draw_hint() end
@@ -678,8 +678,9 @@ local function draw_all()                               -- one of them at most: 
     draw_menu()
 end
 local function show_menus()
-    local fly = boxes and (boxes[0].was_flying or boxes[1].was_flying)
-    game.overlay((fly or hint > 0 or menus[0].on or menus[1].on) and draw_all or nil)
+    local any = hint > 0
+    for p = 0, 3 do any = any or menus[p].on or boxes and boxes[p].was_flying end
+    game.overlay(any and draw_all or nil)
 end
 local function menu_open(on)
     menu.on = on
@@ -764,7 +765,7 @@ local CREW = {["M1 Abrams"] = {1, 2}, ["M2 Bradley"] = {1, 2}, ["T-72"] = {1, 2}
               ["ZSU-23-4 (fixed gun)"] = {1}, ["Humvee"] = {1}, ["Humvee TOW"] = {1, 2}, ["Land Rover"] = {1, 2}}
 -- Each player has his own; what is on the map (gone, tick, jobs, moving) is everybody's.
 local function new_box() return {on = false, row = 1, crew = true, note = "", note_left = 0, was_flying = false, held = {}} end
-boxes = {[0] = new_box(), new_box()}
+boxes = {[0] = new_box(), new_box(), new_box(), new_box()}
 local box = boxes[0]
 local gone, tick = {}, 0                                -- since when somebody lies dead
 local jobs = {}                                         -- things that take a few frames: {frames, function}
@@ -1045,7 +1046,7 @@ end
 local function run_sandbox()
     if #SOLDIERS == 0 or not game.place_at then return end
     tick = tick + 1
-    for i = 0, 1 do
+    for i = 0, 3 do
         if boxes[i].note_left > 0 then boxes[i].note_left = boxes[i].note_left - 1 end
     end
     if tick % 15 == 0 then note_dead() end
@@ -1151,7 +1152,7 @@ function on_message(id, a, b)
         if game.key_name and game.overlay then
             hint = HINT
             show_menus()
-            for p = 0, 1 do game.pad_menu(p, menus[p].on) end   -- (from here on the pad's buttons work the menus)
+            for p = 0, players() - 1 do game.pad_menu(p, menus[p].on) end   -- (from here on the pad's buttons work the menus)
         else
             game.popup("Press F5 for the trainer menu", 6)
         end

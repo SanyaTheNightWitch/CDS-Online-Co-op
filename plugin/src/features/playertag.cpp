@@ -12,7 +12,7 @@
 #include "core/log.h"
 #include "features/features.h"
 #include "features/overlay.h"
-#include "features/steam.h"
+#include "features/netlink.h"
 
 namespace {
 constexpr uint32_t kBlocks = 0x60F5B8, kBlockSize = 0x478, kRenderer = 0x63C924, kFrontEndState = 0x617C18;
@@ -32,11 +32,15 @@ void Times(const float (&v)[4], const float (&m)[16], float (&out)[4]) {
     for (int c = 0; c < 4; ++c) out[c] = v[0] * m[c] + v[1] * m[4 + c] + v[2] * m[8 + c] + v[3] * m[12 + c];
 }
 
+void DrawTag(int other);
 void Draw() {
     const bool seen = g_seen;
     g_seen = false;
     if (!seen || !features::PlayerTag() || features::HudHidden() || features::HudUnseen() || features::NetPlayers() < 2 || *reinterpret_cast<const int*>(kFrontEndState) != 0xE) return;
-    const int other = 1 - features::NetPlayer();
+    for (int p = 0; p < features::NetPlayers(); ++p)
+        if (p != features::NetPlayer()) DrawTag(p);
+}
+void DrawTag(int other) {
     const auto* soldier = At<const uint8_t*>(reinterpret_cast<const uint8_t*>(kBlocks + other * kBlockSize), 0x310);
     if (!soldier) return;
     const auto* vehicle = At<const uint8_t*>(soldier, 0x267C);
@@ -55,19 +59,15 @@ void Draw() {
     if (!(x > 0.0f && x < g_width && y > 0.0f && y < g_height)) return;
     void* font = overlay::MenuFont();
     if (!font) return;
-    static std::string name;
-    static DWORD asked = 0;
-    if (name.empty() || GetTickCount() - asked > 3000) {
-        asked = GetTickCount(), name = steam::HostName();
-        if (name.empty()) name = other ? "PLAYER 2" : "PLAYER 1";
-    }
-    const float k = std::max(1.0f, g_height / 600.0f), w = static_cast<float>(overlay::TextWidth(font, name.c_str())), size = 5.0f * k;
+    const std::string name = net::NameOf(other);
+    const char* text = name.c_str();
+    const float k = std::max(1.0f, g_height / 600.0f), w = static_cast<float>(overlay::TextWidth(font, text)), size = 5.0f * k;
     for (int i = 0; i < 5; ++i) {   // a small arrow pointing at him
         const float part = size * (1.0f - i / 5.0f);
         const float row[1][4] = {{x - part, y - size + i * size / 5.0f, part * 2.0f, size / 5.0f + 1.0f}};
         overlay::FillRects(row, 1, 0xFFFFD060);
     }
-    overlay::DrawLabel(font, name.c_str(), static_cast<int>(x - w / 2.0f), static_cast<int>(y - size - 5.0f * k), 0xFFFFD060);
+    overlay::DrawLabel(font, text, static_cast<int>(x - w / 2.0f), static_cast<int>(y - size - 5.0f * k), 0xFFFFD060);
 }
 }  // namespace
 
