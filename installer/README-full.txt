@@ -1,6 +1,10 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.24 beta. Unfinished. Unofficial fan mod.
+Version 0.26 beta. Unfinished. Unofficial fan mod.
 =====================================================================
+
+Deutsch: README-Deutsch.txt       Francais: README-Francais.txt
+Espanol: README-Espanol.txt       Italiano: README-Italiano.txt
+Polski:  README-Polski.txt
 
 IN SHORT
 - Play the campaign missions online with a friend, each on your own PC or Steam
@@ -15,17 +19,19 @@ IN SHORT
 - Fly around with a free camera and place soldiers and vehicles.
 - Runs in widescreen on current Windows and on the Steam Deck.
 
-You need your own copy of Conflict: Desert Storm, the Steam version.
-Tested only on Windows 11 and on a Steam Deck (SteamOS), and only on a couple of
-missions: the full game has not been played through yet. Other Linux
-systems aren't tested yet, but you're very welcome to try! Sorry, we don't have
-the time to support them right now, but the source is open, so feel free to adapt
-it for your system.
-The GOG version: we haven't tested it ourselves. One player used the mod with it
-earlier and it was fine, but we haven't tried co-op with it yet. The setup is
-made for the Steam version: if your copy differs, it tells you and changes
-nothing. Steam invites may not work without the game on Steam; joining by
-address (part 7) doesn't need Steam.
+You need your own copy of Conflict: Desert Storm, the Steam or GOG version.
+Tested only on Windows 11 and on a Steam Deck (SteamOS). Two people have
+finished 5 of the 15 missions in online co-op so far (1, 2, 3, 4 and 5A); the
+full game has not been played through yet. Other Linux systems aren't tested
+yet, but you're very welcome to try! Sorry, we don't have the time to support
+them right now, but the source is open, so feel free to adapt it for your
+system.
+The GOG version works for a player who used the mod with it. We don't have it
+ourselves and haven't tried co-op on it yet. Steam invites may not work
+without the game on Steam; joining by address (part 7) doesn't need Steam.
+Other versions of the game, such as a separate German one (sold on CD in 2002),
+are not tested. If the setup doesn't recognise your copy, it tells you, changes
+nothing and saves a log you can send us (part 9).
 There are no game files in this download; it works with your own copy.
 
 CONTENTS
@@ -44,8 +50,9 @@ CONTENTS
    Only continue if you trust who gave it to you: More info > Run anyway.
    Some antivirus programs flag the installer. We believe these are false
    positives: part 9, "Antivirus warnings", says why and how to check.
-3. It finds the game by itself. Press Install.
-4. Start the game from Steam as usual.
+3. It finds the Steam version by itself. For GOG, press Browse and choose the
+   game's folder. Press Install.
+4. Start the game as usual.
 Updating from an older version: the same steps. Your settings are kept.
 
 On a Steam Deck (SteamOS)
@@ -217,12 +224,16 @@ Who plays whom
 - If the other one leaves, you play on and get all four, with keys 1 to 4.
 - Esc (Menu on a pad) pauses the game for both. Each player has their own menu:
   objectives, statistics, options, leaving. Nobody moves the other one's.
-  OPTIONS has what the normal menu has: volumes, keys and key profiles, mouse
+  The game goes on when neither menu is open any more.
+- A pause can last as long as you like. If nothing comes from the other PC, a
+  Steam Deck that has gone to sleep for example, the menu says so and the game
+  waits until it is back. So pause before you go away or put a Deck to sleep:
+  without a pause, co-op ends after 10 seconds without a connection.
+- OPTIONS has what the normal menu has: volumes, keys and key profiles, mouse
   speed, invert and acceleration, the whole CONTROLLER screen, player tag.
   There is no saving in co-op: see part 9.
 - A tag shows which soldier the other player controls right now. PLAYER TAG in
   the pause menu turns it on or off, on your PC only.
-  The game goes on when neither menu is open any more.
 
 Team, briefing, cutscenes
 - On the HOST A GAME screen the host chooses the TEAM (SAS or US Delta Force)
@@ -261,6 +272,12 @@ are welcome to try it, but we haven't tested it with this mod.
 - Resolution and graphics options are in the launcher that opens before the
   game. If you change your screen or its resolution, run the setup again and
   press Update / repair. Do the same after Steam repairs or verifies the game.
+- Game language: English, French, German, Spanish, Italian or Polish. Choose it
+  in the launcher: Settings > Game language. The pages this mod adds change with
+  it; their translations were made by AI, so tell us if something reads wrong.
+  The cutscenes' speech, spoken objectives and this setup stay in English.
+  Polish is text only, without its special letters. In online co-op each player
+  can use their own language.
 - Load a saved game with the same version of the mod you saved it with, and
   don't load saves from the Spawner Campaign without the mod.
 - If Discord is running, your status shows the mission you are playing. You can
@@ -274,8 +291,9 @@ are welcome to try it, but we haven't tested it with this mod.
   can pick any mission, so the ones you finished don't have to be played again.
 - Old saves from the middle of a mission can crash the game while loading, if
   the mod has changed that mission since. Start the mission again instead.
-- This is a beta. People have only played a couple of missions in co-op, not the
-  full campaign. Expect problems, and please report them.
+- This is a beta. Two people have finished 5 of the 15 missions in co-op so far
+  (1, 2, 3, 4 and 5A), not the full campaign. Expect problems, and please report
+  them.
 - The invite is answered in Steam's chat or friends window. Steam's overlay
   inside the game may not open.
 - A player who drops out can't come back into a running mission.
@@ -288,6 +306,10 @@ Reporting: say which mission and what happened, and add DesertStormFix.log from
 the game folder (Steam: right-click the game > Manage > Browse local files). For
 co-op, the one from both PCs. The log stays on your PC unless you send it. It
 can hold Steam names and addresses: look through it before you post it.
+
+If the setup fails: it says why and saves CDS-setup-log.txt next to itself. Send
+that file. It holds the reason, your Windows version and the list of files in
+the game's folder, without your Windows user name.
 
 Low frame rate or stutter: the log notes single hitches. If it keeps happening,
 add a frame recording as well:

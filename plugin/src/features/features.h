@@ -92,6 +92,8 @@ void SetVoiceChoice(int role, int v);   // remembered per soldier and mode
 const char* VoiceLabel(int v);
 std::string VoiceText(uint8_t* soldier, int role);   // what the VOICE row shows
 bool SoldierHasOwnVoice(uint8_t* soldier);           // his skin brings a voice (.skin "voice line")
+void ApplyLanguage();                     // language.cpp: the game's texts and speech in the language set
+const wchar_t* LanguageName(uint32_t i);  // in that language; nullptr after the last one
 int SpeechLanguage();                     // mods.cpp: 0 UK / 6 US English speech; -1 another language (no accents)
 std::string SkinVoice(const char* texture);  // mods.cpp: bank name of a .skin's own voice ("" = none)
 // Factions = the skin tables' sides (uniform index 0 SAS, 1 US Delta, 2 Russian, 3 Iraqi) as bits.
@@ -256,6 +258,7 @@ void MendPlace(bool on);
 void MendLevelStart();
 void MendBegin();
 bool MendHopeless();   // the two PCs' memory isn't alike in this level: no use trying again
+int MendNews();        // the host's, once: 1 = the other PC is put right, 2 = it can't be
 bool Mend(uint32_t frame);
 bool IsMendPacket(const void* packet, int size);
 void MendPacket(const void* packet, int size);
@@ -405,7 +408,7 @@ void OnSettingsChanged();  // re-applies everything that depends on settings
 namespace keep {
 bool Get(const char* name, uint32_t& v);   // false: never set, v as it was
 void Set(const char* name, uint32_t v);
-uint32_t Current(const char* name);            // MusicVolume, FxVolume (0..1), MouseSpeedX / Y (300 slow .. 100 fast), MouseInvert as they are now
+uint32_t Current(const char* name);            // VolumeMusic, VolumeFx (0..1), MouseSpeedX / Y (300 slow .. 100 fast), MouseInvert as they are now
 void Choose(const char* name, uint32_t v);     // chosen in a menu of ours: counts at once and is kept
 void OnFrame();
 }

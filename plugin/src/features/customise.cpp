@@ -27,14 +27,17 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "core/env.h"
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/click.h"
 #include "features/features.h"
+#include "features/translate.h"
 #include "features/overlay.h"
 
 namespace {
@@ -896,7 +899,7 @@ void NoteDraw() {
     const auto* r = *reinterpret_cast<uint8_t* const*>(kRenderer);
     if (!g_note || GetTickCount() - g_noteTime > 3000 || !font || !r) return;
     const int w = *reinterpret_cast<const int*>(r + 0x40688), h = *reinterpret_cast<const int*>(r + 0x4068C);
-    overlay::DrawLabel(font, g_note, (w - overlay::TextWidth(font, g_note)) / 2, h / 4, 0xFFE8C060);
+    overlay::DrawCentred(font, g_note, w, h / 4, h / 16, 0xFFE8C060);
 }
 
 void Say(const char* text) {
@@ -1212,30 +1215,7 @@ void Fill(float x, float y, float w, float h, uint32_t argb) {   // drawn at onc
     overlay::FillRects(r, 1, argb);
 }
 
-// Text cut into lines of at most maxW pixels (at spaces).
-std::vector<std::string> Wrap(void* font, const std::string& text, float maxW) {
-    std::vector<std::string> lines;
-    std::string line, word;
-    auto flush = [&] {
-        if (!word.empty()) {
-            const std::string tryLine = line.empty() ? word : line + " " + word;
-            if (!line.empty() && overlay::TextWidth(font, tryLine.c_str()) > maxW) lines.push_back(line), line = word;
-            else line = tryLine;
-            word.clear();
-        }
-    };
-    for (char c : text) {
-        if (c == ' ' || c == '\n' || c == '\r') {
-            flush();
-            if (c == '\n' && !line.empty()) lines.push_back(line), line.clear();
-        } else {
-            word += c;
-        }
-    }
-    flush();
-    if (!line.empty()) lines.push_back(line);
-    return lines;
-}
+using overlay::Wrap;
 
 void Change(int dir) {
     if (S->tab == kTabMission) return ChangeMission(dir);
@@ -1458,15 +1438,7 @@ void DrawShapes() {
 }
 
 // Text shortened with "..." to fit maxW pixels (the value, not the arrows around it, gets cut).
-std::string Fit(void* font, const std::string& text, float maxW) {
-    if (!font || maxW <= 0 || overlay::TextWidth(font, text.c_str()) <= maxW) return text;
-    std::string cut = text;
-    while (cut.size() > 1) {
-        cut.pop_back();
-        if (overlay::TextWidth(font, (cut + "...").c_str()) <= maxW) return cut + "...";
-    }
-    return cut;
-}
+using overlay::Fit;
 
 void Text(const char* s, float x, float y, uint32_t argb, bool large = false, bool centre = false, float maxW = 0) {
     void* font = large ? *reinterpret_cast<void**>(0x60EDB8) : overlay::MenuFont();
@@ -1663,7 +1635,7 @@ void LateDraw() {
             const auto* r = *reinterpret_cast<uint8_t* const*>(kRenderer);
             void* font = *reinterpret_cast<void**>(0x60EDB8);
             const char* text = "THE OTHER PLAYER IS CHANGING THEIR LOADOUT";
-            if (r && font) overlay::DrawLabel(font, text, (*reinterpret_cast<const int*>(r + 0x40688) - overlay::TextWidth(font, text)) / 2, *reinterpret_cast<const int*>(r + 0x4068C) / 12, 0xFFE8C060);
+            if (const int h = r ? *reinterpret_cast<const int*>(r + 0x4068C) : 0; h && font) overlay::DrawCentred(font, text, *reinterpret_cast<const int*>(r + 0x40688), h / 12, h / 16, 0xFFE8C060);
             return;
         }
         Turn(me);

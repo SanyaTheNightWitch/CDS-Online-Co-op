@@ -1,4 +1,6 @@
 #pragma once
+#include <string>
+#include <vector>
 #include <cstdint>
 
 #include "generated/game_icons.h"
@@ -70,4 +72,13 @@ bool GlyphsReady();  // the fonts have the icon glyphs (else keep plain text)
 void* MenuFont();
 int TextWidth(void* font, const char* text);
 void DrawLabel(void* font, const char* text, int x, int y, uint32_t argb);
+std::vector<std::string> Wrap(void* font, const std::string& text, float maxW);   // translated, cut into lines at most that wide
+std::string Fit(void* font, const std::string& text, float maxW);   // translated, cut with "..." where it is wider than that
+int DrawCentred(void* font, const char* text, int w, int y, int lineH, uint32_t argb);   // in the middle of w, in as many lines as it needs; how many
+#ifndef DS_DIST
+void NoteLabel(void* font, const char* text, int x, int y);   // tests: does every text fit? (a frame's, checked at its end)
+void CheckLabels();
+#else
+inline void NoteLabel(void*, const char*, int, int) {}
+#endif
 }  // namespace overlay

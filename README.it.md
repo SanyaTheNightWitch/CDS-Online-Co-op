@@ -10,10 +10,10 @@ Questa pagina è la versione breve in italiano. È stata tradotta da un'IA e nes
 - La tua copia di Conflict: Desert Storm, **versione Steam o GOG**. Non è incluso nessun file del gioco.
 - Per la cooperativa, due persone che possiedono entrambe il gioco e hanno la stessa versione della mod.
 
-La mod è stata provata solo su Windows 11 e su uno Steam Deck, e solo in un paio di missioni; nessuno ha ancora finito tutta la campagna. La versione GOG funziona per un giocatore, ma noi non l'abbiamo. **Le altre versioni del gioco non sono state provate.** Se il programma di installazione non riconosce la tua copia, lo dice e non cambia niente. Non serve una versione italiana: i testi e le voci delle missioni sono già nella versione Steam.
+La mod è stata provata solo su Windows 11 e su uno Steam Deck. In cooperativa online due giocatori hanno finito finora 5 delle 15 missioni (1, 2, 3, 4 e 5A); nessuno ha ancora finito tutta la campagna. Lo stato di ogni missione è su GitHub, nella [tabella di marcia](ROADMAP.md) (in inglese). La versione GOG funziona per un giocatore, ma noi non l'abbiamo. **Le altre versioni del gioco non sono state provate.** Se il programma di installazione non riconosce la tua copia, lo dice e non cambia niente. Non serve una versione italiana: i testi e le voci delle missioni sono già nella versione Steam.
 
 ## Installare
-Per ora la scelta della lingua c'è solo nella versione di prova "Multi-language test", in [Releases](../../releases). La versione normale è quella con la scritta "Latest".
+La scelta della lingua c'è dalla versione 0.26 beta, una versione preliminare ("Pre-release") in [Releases](../../releases). La 0.24, con la scritta "Latest", non ce l'ha ancora.
 
 **Windows**
 1. Scarica il file ZIP ed estrailo.
@@ -58,6 +58,7 @@ Con il controller: tieni premuto View (Share) e premi la croce verso l'alto per 
 ## Da sapere
 - In cooperativa online **non si può salvare**. L'host può però scegliere qualsiasi missione.
 - Due giocatori online, non di più. Chi si disconnette non può rientrare nella missione in corso.
+- Prima di una lunga interruzione premi Esc (Start): in pausa il gioco aspetta l'altro giocatore quanto serve, anche se il suo Steam Deck è in standby. Senza pausa, la cooperativa finisce dopo 10 secondi senza connessione.
 - Lo schermo diviso e la modalità versus non sono stati provati con questa mod.
 
 ## Segnalare un problema

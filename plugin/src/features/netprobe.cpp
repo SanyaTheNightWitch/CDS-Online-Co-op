@@ -91,6 +91,14 @@ void __cdecl Asked(uint32_t* stack) {
 // is heard and seen differs from PC to PC.
 uint32_t g_ownSeed = 1, g_ownFloat = 0, g_ownInt = 0;
 bool OldPuffs() { static const bool on = testenv("DS_OLDPUFFS") != nullptr && features::ProbeTest(); return on; }   // tests: as in 2.1
+bool OldBridge() {   // tests: DS_OLDBRIDGE=<ends of the copies' folders>: as in 0.25 there
+    static const bool on = [] {
+        char dir[MAX_PATH] = "";
+        const char* const list = testenv("DS_OLDBRIDGE");
+        return list && features::ProbeTest() && GetCurrentDirectoryA(sizeof dir, dir) && strchr(list, dir[strlen(dir) - 1]);
+    }();
+    return on;
+}
 // A puff of smoke, dust, sparks or debris asks for one of a limited number of particles (0x4F0B10) and, only if one is free, rolls dice
 // for its size, way and age. How many are free differs from PC to PC, so with the shared dice a full pool on one PC only made the
 // games differ (2.1, a rocket's trail 0x4F4995: the first real game with a Steam Deck). The dice behind such a request (addresses
@@ -112,6 +120,7 @@ constexpr uint32_t kPuffs[] = {
 bool Cosmetic(uint32_t from) {
     return from >= 0x558000 && from < 0x563000      // sound
         || (from >= 0x4EF000 && from < 0x4F3000)    // particles: how many there are depends on what this PC has drawn and mended
+        || (from >= 0x555520 && from < 0x555F40 && !OldPuffs() && !OldBridge())   // where in its cloud a new particle begins (0x555520, 0x555E30, asked by the above only): the bridge of mission 1, 2026-12-26
         || (!OldPuffs() && std::binary_search(std::begin(kPuffs), std::end(kPuffs), from))
         || ((from == 0x4D20C9 || from == 0x4D20D7) && !OldPuffs())     // the grain of night sight, while drawing: one tile after another, as many as this PC's screen takes
         || from == 0x4D4339 || from == 0x4D4360;    // sand in the air round the camera, while drawing (left over from the last mission too)
@@ -246,6 +255,14 @@ LONG WINAPI Crashed(EXCEPTION_POINTERS* e) {
                      e->ExceptionRecord->NumberParameters > 1 ? static_cast<uint32_t>(e->ExceptionRecord->ExceptionInformation[1]) : 0, g_tick, line);
         __try {
             features::MendWhere("eax", c.Eax), features::MendWhere("ebx", c.Ebx), features::MendWhere("ecx", c.Ecx), features::MendWhere("edx", c.Edx), features::MendWhere("esi", c.Esi), features::MendWhere("edi", c.Edi);
+            for (int i = 0; i < 10; ++i) {   // what lies on the stack, and what the addresses among it lead to
+                const uint32_t v = reinterpret_cast<uint32_t*>(c.Esp)[i];
+                char line[160] = "";
+                MEMORY_BASIC_INFORMATION m;
+                if (v >= 0x5E6000 && !(v & 3) && VirtualQuery(reinterpret_cast<void*>(v), &m, sizeof m) && m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) && reinterpret_cast<uint8_t*>(m.BaseAddress) + m.RegionSize - reinterpret_cast<uint8_t*>(v) > 48)
+                    for (int k = 0, n = 0; k < 12; ++k) n += snprintf(line + n, sizeof line - n, " %X", reinterpret_cast<uint32_t*>(v)[k]);
+                dslog::Write("CRASH: stack %d %08X:%s", i, v, line);
+            }
             if (c.Eip == 0x48F929) features::MendWhere("[ebx+26BC]", *reinterpret_cast<uint32_t*>(c.Ebx + 0x26BC));
         } __except (1) {}
     }

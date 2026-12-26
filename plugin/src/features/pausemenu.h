@@ -5,6 +5,7 @@ void Begin(int page);        // 0 = the other player paused: nothing open here; 
 bool Round(bool otherOpen);  // reads this PC's keys, mouse and pads and draws one picture; is this player's menu open?
 void Watch();                // only the picture: the other player's menu is open
 bool Shown();                // a picture of it just now
+void NoAnswer(bool silent);   // nothing comes from the other PC: the menu says so
 bool Released();             // the keys that closed it have been let go
 bool Left();                 // "leave the co-op game" was chosen (once)
 }  // namespace pausemenu

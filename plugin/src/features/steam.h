@@ -13,6 +13,7 @@ inline bool Is(const sockaddr_in& a) { return a.sin_family == kFamily; }
 
 bool Start();                         // connects to the running Steam (once; tried again if it wasn't there)
 const char* WhyNot();                 // after Start said no: for the screen
+DWORD Ticks();                        // ms of the PC's own clock: in an online mission GetTickCount is the game's, which stands still in a pause
 void Frame();                         // what Steam has to tell
 struct Friend { uint64_t id; std::string name; bool here; };   // here: has this game open
 std::vector<Friend> Friends();        // those who are online

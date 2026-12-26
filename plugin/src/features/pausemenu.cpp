@@ -38,6 +38,7 @@ int g_keyPage = 0;                        // KEY ASSIGNMENT: which of its lists;
 bool g_waitKey = false;                   // for the key the chosen action gets
 std::string g_note;
 bool g_all = false;   // the statistics: all missions
+bool g_silent = false;                                       // nothing comes from the other PC
 bool g_other = false, g_left = false, g_sure = false, g_primed = false;
 uint32_t g_held = 0;
 ULONGLONG g_shown = 0;
@@ -152,11 +153,14 @@ void StepPercent(const char* name, bool mouse, int step) {
     uint32_t v;
     memcpy(&v, &f, sizeof v);
     keep::Choose(name, v);
+#ifndef DS_DIST
+    if (const auto* sound = *reinterpret_cast<const float* const*>(0x63C9AC); sound && !mouse) dslog::Write("Pause: %s %d%%, the game's effects %.2f, music %.2f", name, p, sound[6], sound[7]);
+#endif
 }
 
 void Change(int row, int step) {
-    if (row == kMusic) StepPercent("MusicVolume", false, step);
-    if (row == kFx) StepPercent("FxVolume", false, step);
+    if (row == kMusic) StepPercent("VolumeMusic", false, step);
+    if (row == kFx) StepPercent("VolumeFx", false, step);
     if (row == kSpeedX) StepPercent("MouseSpeedX", true, step);
     if (row == kSpeedY) StepPercent("MouseSpeedY", true, step);
     if (row == kInvert) keep::Choose("MouseInvert", keep::Current("MouseInvert") ? 0 : 1);
@@ -308,8 +312,8 @@ std::string RowText(int row) {
         case kRowStatistics: return "STATISTICS";
         case kRowOptions: return "OPTIONS";
         case kLeave: return g_sure ? "LEAVE?  PRESS AGAIN TO PLAY ON ALONE" : "LEAVE THE CO-OP GAME";
-        case kMusic: return percent("MUSIC VOLUME", Percent("MusicVolume", false));
-        case kFx: return percent("FX VOLUME", Percent("FxVolume", false));
+        case kMusic: return percent("MUSIC VOLUME", Percent("VolumeMusic", false));
+        case kFx: return percent("FX VOLUME", Percent("VolumeFx", false));
         case kAssist: return value("AIM ASSIST (PAD)", kLevels[padlayout::AimAssist(0)]);
         case kLook: return percent("LOOK SENSITIVITY (PAD)", padlayout::LookSensitivity(0));
         case kTag: return onOff("PLAYER TAG", features::PlayerTag());
@@ -354,8 +358,8 @@ void Draw() {
     Text(large, title, W / 2, y + H * 0.07f, kGold, true);
     const float top = y + H * 0.115f;
     if (g_page == kNone) {
-        Text(large, g_other ? "THE OTHER PLAYER'S MENU IS OPEN" : "ONE MOMENT ...", W / 2, y + h * 0.45f, kWhite, true);
-        Text(font, "THE GAME GOES ON WHEN IT IS CLOSED", W / 2, y + h * 0.45f + line * 1.6f, kDim, true);
+        Text(large, g_silent ? "NO ANSWER FROM THE OTHER PLAYER" : g_other ? "THE OTHER PLAYER'S MENU IS OPEN" : "ONE MOMENT ...", W / 2, y + h * 0.45f, kWhite, true);
+        if (g_silent || g_other) Text(font, g_silent ? "THE GAME GOES ON WHEN THE CONNECTION IS BACK" : "THE GAME GOES ON WHEN IT IS CLOSED", W / 2, y + h * 0.45f + line * 1.6f, kDim, true);
         Text(font, "ESC / START: YOUR OWN MENU", W / 2, foot, kDim, true);
         const float t = static_cast<float>(overlay::TextWidth(font, "ESC / START: YOUR OWN MENU"));
         g_areas.push_back({kBackSpot, W / 2 - t / 2, foot - line, t, line * 1.4f});
@@ -413,8 +417,8 @@ void Draw() {
             click::Note(font, text, static_cast<int>(tx), static_cast<int>(ty), i);
             g_areas.push_back({i, left, ry, wide, rowH * 0.88f});
         }
-        Text(font, g_other ? "THE OTHER PLAYER'S MENU IS OPEN TOO" : "PAUSED FOR BOTH. THIS MENU IS ONLY YOURS", W / 2, top + static_cast<float>(rows.size()) * rowH + line * 1.2f,
-             g_other ? kGold : kDim, true);
+        Text(font, g_silent ? "NO ANSWER FROM THE OTHER PLAYER" : g_other ? "THE OTHER PLAYER'S MENU IS OPEN TOO" : "PAUSED FOR BOTH. THIS MENU IS ONLY YOURS", W / 2, top + static_cast<float>(rows.size()) * rowH + line * 1.2f,
+             g_silent || g_other ? kGold : kDim, true);
         Text(font, g_page == kMenu ? "ENTER / A: CHOOSE     ESC / B: RESUME" : "LEFT / RIGHT: CHANGE     ENTER / A: CHOOSE     ESC / B: BACK", W / 2, foot, kDim, true);
     } else {
         if (g_page == kObjectives) {
@@ -428,8 +432,8 @@ void Draw() {
                 const float ry = top + i * itemH;
                 const bool chosen = i == g_objective;
                 Fill(listX, ry, listW, itemH * 0.92f, chosen ? kChosen : kPanel);
-                Text(font, g_objectives[i].title, listX + w * 0.02f, ry + itemH * 0.66f, chosen ? kWhite : kDim);
                 const char* state = g_objectives[i].done ? "COMPLETE" : "OPEN";
+                Text(font, overlay::Fit(font, g_objectives[i].title, listW - w * 0.06f - overlay::TextWidth(font, state)), listX + w * 0.02f, ry + itemH * 0.66f, chosen ? kWhite : kDim);
                 Text(font, state, listX + listW - w * 0.02f - overlay::TextWidth(font, state), ry + itemH * 0.66f, g_objectives[i].done ? 0xFF80C880 : kGold);
                 g_areas.push_back({i, listX, ry, listW, itemH * 0.92f});
             }
@@ -472,6 +476,7 @@ void pausemenu::Watch() {
     g_other = true, g_shown = GetTickCount64();
     if (!features::StillPicture(&Draw)) Sleep(15);
 }
+void pausemenu::NoAnswer(bool silent) { g_silent = silent; }
 bool pausemenu::Shown() { return GetTickCount64() - g_shown < 300; }
 bool pausemenu::Left() {
     const bool left = g_left;

@@ -14,11 +14,13 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "core/env.h"
 #include "core/log.h"
 #include "core/patch.h"
 #include "core/settings.h"
 #include "features/click.h"
 #include "features/features.h"
+#include "features/translate.h"
 #include "features/framerec.h"
 #include "features/padio.h"
 #include "features/launcher_pad.h"
@@ -43,11 +45,12 @@ constexpr int kIdGroup = 1200, kIdFpsLabel = 1201, kIdFps = 1202, kIdHud = 1203,
               kIdHudSize = 1205, kIdPad = 1206, kIdDeadzoneLabel = 1207, kIdDeadzone = 1208, kIdNote = 1209,
               kIdSplitLabel = 1210, kIdSplit = 1211, kIdSplitPreview = 1212, kIdDiscord = 1213,
               kIdDisplayLabel = 1214, kIdDisplay = 1215, kIdSkipIntro = 1216, kIdSkipCutscenes = 1217,
-              kIdAaLabel = 1218, kIdAa = 1219, kIdAfLabel = 1220, kIdAf = 1221, kIdPerf = 1222, kIdVsync = 1223;
+              kIdAaLabel = 1218, kIdAa = 1219, kIdAfLabel = 1220, kIdAf = 1221, kIdPerf = 1222, kIdVsync = 1223,
+              kIdLanguageLabel = 1224, kIdLanguage = 1225;
 
 constexpr int kDialogW = 221;                  // original client width, dialog units
 constexpr int kColumnX = 228, kColumnW = 207;  // our column; 7 DLU margin on both sides
-constexpr int kExtraH = 104;                   // dialog grows by this (DLU) for our rows
+constexpr int kExtraH = 120;                   // dialog grows by this (DLU) for our rows
 
 struct FpsChoice {
     const char* label;
@@ -72,7 +75,7 @@ constexpr uint32_t kDeadzones[] = {10, 15, 20, 25, 30, 40, 50};
 constexpr const char* kSplitLayouts[splitscreen::kLayoutCount] = {"Horizontal (top / bottom)",
                                                                   "Vertical (side by side)"};
 
-HFONT g_font = nullptr;
+HFONT g_font = nullptr, g_polishFont = nullptr;
 
 RECT Dlu(HWND dlg, int x, int y, int w, int h) {
     RECT r{x, y, x + w, y + h};
@@ -82,16 +85,41 @@ RECT Dlu(HWND dlg, int x, int y, int w, int h) {
 
 HWND Add(HWND dlg, const char* cls, const char* text, DWORD style, int id, int x, int y, int w, int h) {
     RECT r = Dlu(dlg, x, y, w, h);
-    HWND c = CreateWindowExA(0, cls, text, WS_CHILD | WS_VISIBLE | style, r.left, r.top, r.right - r.left,
+    HWND c = CreateWindowExW(0, std::wstring(cls, cls + strlen(cls)).c_str(), lang::Wide(text).c_str(), WS_CHILD | WS_VISIBLE | style, r.left, r.top, r.right - r.left,
                              r.bottom - r.top, dlg, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
                              GetModuleHandleA(nullptr), nullptr);
     SendMessageA(c, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), FALSE);
     return c;
 }
 
-void AddItem(HWND combo, const char* text, LPARAM data) {
-    auto i = SendMessageA(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
+void AddItem(HWND combo, const std::wstring& text, LPARAM data) {
+    auto i = SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text.c_str()));
     SendMessageA(combo, CB_SETITEMDATA, i, data);
+}
+void AddItem(HWND combo, const char* text, LPARAM data) { AddItem(combo, lang::Wide(text), data); }
+
+// The game's own windows are English in every copy: their texts in the chosen language too (English: left alone).
+void TranslateControls(HWND dlg) {
+    auto one = [](HWND w, LPARAM) -> BOOL {
+        char cls[32], text[128];
+        GetClassNameA(w, cls, sizeof cls);
+        if (_stricmp(cls, "ComboBox") == 0 || _stricmp(cls, "Edit") == 0 || !GetWindowTextA(w, text, sizeof text)) return TRUE;
+        if (const std::wstring now = lang::Wide(text); now != std::wstring(text, text + strlen(text))) SetWindowTextW(w, now.c_str());
+        return TRUE;
+    };
+    if (!settings::Get().language) return;
+    if (settings::Get().language == 5) {   // Polish: the window's old font has no Polish letters in lists, its successor has
+        static HFONT font = nullptr;
+        LOGFONTW f{};
+        if (const HFONT old = reinterpret_cast<HFONT>(SendMessageA(dlg, WM_GETFONT, 0, 0)); !font && old && GetObjectW(old, sizeof f, &f))
+            wcscpy_s(f.lfFaceName, L"Microsoft Sans Serif"), f.lfCharSet = EASTEUROPE_CHARSET, f.lfOutPrecision = OUT_TT_ONLY_PRECIS, font = CreateFontIndirectW(&f);
+        if (font) {
+            g_polishFont = font;
+            EnumChildWindows(dlg, [](HWND w, LPARAM to) -> BOOL { return SendMessageA(w, WM_SETFONT, to, FALSE), TRUE; }, reinterpret_cast<LPARAM>(font));
+        }
+    }
+    one(dlg, 0);
+    EnumChildWindows(dlg, one, 0);
 }
 
 // Selects the item whose data == value, adding "<value><suffix>" if the registry holds an unlisted value.
@@ -154,7 +182,7 @@ void DrawSplitPreview(HWND dlg, const DRAWITEMSTRUCT& di) {
         snprintf(caption, sizeof caption, "%d players", players);
         RECT cr{bx, by + boxH + 1, bx + boxW, rc.bottom};
         SetTextColor(dc, GetSysColor(COLOR_BTNTEXT));
-        DrawTextA(dc, caption, -1, &cr, DT_CENTER | DT_TOP | DT_SINGLELINE);
+        DrawTextW(dc, lang::Wide(caption).c_str(), -1, &cr, DT_CENTER | DT_TOP | DT_SINGLELINE);
     }
     SelectObject(dc, oldFont);
 }
@@ -181,6 +209,7 @@ void Fill(HWND dlg, const settings::Values& v) {
     CheckDlgButton(dlg, kIdSkipCutscenes, v.skipCutscenes ? BST_CHECKED : BST_UNCHECKED);
     SelectData(GetDlgItem(dlg, kIdAa), v.antialiasing, "x");
     SelectData(GetDlgItem(dlg, kIdAf), v.anisotropy, "x");
+    SelectData(GetDlgItem(dlg, kIdLanguage), v.language, "");
     CheckDlgButton(dlg, kIdPerf, v.perfOverlay ? BST_CHECKED : BST_UNCHECKED);
     CheckDlgButton(dlg, kIdVsync, v.vsync ? BST_CHECKED : BST_UNCHECKED);
     InvalidateRect(GetDlgItem(dlg, kIdSplitPreview), nullptr, FALSE);
@@ -203,6 +232,7 @@ void Save(HWND dlg) {
     v.skipCutscenes = IsDlgButtonChecked(dlg, kIdSkipCutscenes) == BST_CHECKED;
     v.antialiasing = static_cast<uint32_t>(SelectedData(dlg, kIdAa));
     v.anisotropy = static_cast<uint32_t>(SelectedData(dlg, kIdAf));
+    v.language = static_cast<uint32_t>(SelectedData(dlg, kIdLanguage));
     v.perfOverlay = IsDlgButtonChecked(dlg, kIdPerf) == BST_CHECKED;
     v.vsync = IsDlgButtonChecked(dlg, kIdVsync) == BST_CHECKED;
     if (settings::Save(v)) features::OnSettingsChanged();
@@ -226,7 +256,7 @@ void MoveToEndOfTabOrder(HWND dlg, std::initializer_list<int> ids) {
 }
 
 void Build(HWND dlg) {
-    g_font = reinterpret_cast<HFONT>(SendMessageA(dlg, WM_GETFONT, 0, 0));
+    g_font = g_polishFont ? g_polishFont : reinterpret_cast<HFONT>(SendMessageA(dlg, WM_GETFONT, 0, 0));
 
     // Widen the dialog by one column and make it taller, keep it centred, and move the bottom row down / OK and
     // Cancel to the new bottom-right corner.
@@ -299,14 +329,27 @@ void Build(HWND dlg) {
     Add(dlg, "BUTTON", "&Performance overlay (F11 in game)", BS_AUTOCHECKBOX | WS_TABSTOP, kIdPerf, x, 272, w, 10);
     Add(dlg, "BUTTON", "&V-Sync in fullscreen (smooth, no tearing)", BS_AUTOCHECKBOX | WS_TABSTOP, kIdVsync, x, 258, w, 10);
 
-    Add(dlg, "STATIC", "DesertStormFix " DS_VERSION, SS_LEFT, kIdNote, x, 316, w, 8);
+    Add(dlg, "STATIC", "&Game language:", SS_LEFT, kIdLanguageLabel, x, 289, 70, 8);
+    HWND language = Add(dlg, "COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, kIdLanguage, cx, 287, cw, 80);
+    for (uint32_t i = 0; features::LanguageName(i); ++i) AddItem(language, features::LanguageName(i), i);
+
+    Add(dlg, "STATIC", "DesertStormFix " DS_VERSION, SS_LEFT, kIdNote, x, 332, w, 8);
     Fill(dlg, settings::Get());
     // Left column, our column, then the bottom row left to right.
     MoveToEndOfTabOrder(dlg, {kIdDefaults, kIdOk, kIdCancel});
 }
 
+// Dev background tests: off the screen, without taking the focus.
+void KeepAway(UINT msg, LPARAM lp) {
+    if (msg != WM_WINDOWPOSCHANGING || !features::DevBackground()) return;
+    auto* pos = reinterpret_cast<WINDOWPOS*>(lp);
+    pos->x = pos->y = -8000;
+    pos->flags = (pos->flags | SWP_NOACTIVATE | SWP_NOZORDER) & ~SWP_NOMOVE;
+}
+
 INT_PTR CALLBACK DetailProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     INT_PTR handled;
+    KeepAway(msg, lp);
     if (launcherpad::OnMessage(dlg, msg, wp, lp, &handled)) return handled;
     if (msg == WM_COMMAND) {
         int id = LOWORD(wp);
@@ -321,6 +364,7 @@ INT_PTR CALLBACK DetailProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     }
     INT_PTR result = g_gameProc(dlg, msg, wp, lp);
     if (msg == WM_INITDIALOG) {
+        TranslateControls(dlg);
         Build(dlg);
         launcherpad::Attach(dlg, launcherpad::Kind::DetailSettings, kColumnX + 6, 179 + kExtraH, kColumnW - 12, 29);
     }
@@ -332,18 +376,16 @@ INT_PTR CALLBACK DetailProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
 INT_PTR CALLBACK MainProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     INT_PTR handled;
     // dev background tests: the launcher opens off-screen without taking the focus and presses Play itself
-    if (msg == WM_WINDOWPOSCHANGING && features::DevBackground()) {
-        auto* pos = reinterpret_cast<WINDOWPOS*>(lp);
-        pos->x = pos->y = -8000;
-        pos->flags = (pos->flags | SWP_NOACTIVATE | SWP_NOZORDER) & ~SWP_NOMOVE;
-    }
+    KeepAway(msg, lp);
     if (launcherpad::OnMessage(dlg, msg, wp, lp, &handled)) return handled;
     INT_PTR result = g_mainGameProc(dlg, msg, wp, lp);
+    if (msg == WM_INITDIALOG) TranslateControls(dlg);
     if (msg == WM_INITDIALOG) MoveToEndOfTabOrder(dlg, {IDOK, kIdSettingsButton, IDCANCEL});
     if (msg == WM_INITDIALOG) launcherpad::Attach(dlg, launcherpad::Kind::Launcher, 6, 226, 205, 14);
     // "+level <name>" (the editor's Play): press Play straight away
-    if (msg == WM_INITDIALOG && (features::QuickStartLevel() || features::DevBackground() || features::LocalTest() == 2))
-        PostMessageA(dlg, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(GetDlgItem(dlg, IDOK)));
+    const char* test = testenv("DS_LAUNCHER");   // tests: 1 = the settings, 2 = stays on this window
+    if (msg == WM_INITDIALOG && !(test && *test == '2') && (features::QuickStartLevel() || features::DevBackground() || features::LocalTest() == 2))
+        PostMessageA(dlg, WM_COMMAND, MAKEWPARAM(test ? kIdSettingsButton : IDOK, BN_CLICKED), 0);
     return result;
 }
 

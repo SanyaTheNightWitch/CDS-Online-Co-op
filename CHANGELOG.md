@@ -1,5 +1,23 @@
 # Changes
 
+## 0.26 beta
+Both players need this version: 0.26 does not join 0.24 or the multi-language test. It has everything the multi-language test brought (see below), and fixes for what went wrong in our longest co-op session so far: missions 1 to 5A, a Windows PC and a Steam Deck, one in English and one in German.
+
+New
+- [Roadmap](ROADMAP.md): which missions have been finished in online co-op so far, and what comes next
+
+Fixed
+- Online co-op: a long pause no longer ends the game together. Pause and go and eat: the game waits as long as it takes. If nothing comes from the other PC, a Steam Deck that has gone to sleep for example, the menu says so and the game goes on when it is back. LEAVE THE CO-OP GAME ends the waiting. (Before, the mod didn't look after the Steam connection during a pause, and 10 seconds of silence ended co-op.) A Windows PC doesn't go to sleep by itself during a pause
+- Online co-op, mission 1: the two games could go apart when the bridge blew up, because smoke and debris used up different random numbers on the two PCs
+- Online co-op: putting the two games back in step didn't work when the players used different languages
+- Online co-op: a moment after the games had been put back in step, player 2's game could crash
+- Online co-op: when the two games had gone apart and could not be put right, the host was told BACK IN STEP all the same. Both players now see the same message
+- Mission 4, the film in night vision: vehicles were black on the Steam Deck. A mistake in the original game; on Windows this mod's graphics settings hide it
+- Co-op pause menu, OPTIONS: MUSIC VOLUME changed the sound effects and FX VOLUME the music
+
+Known
+- The two games can't always be put back in step: once they have made different things, say an enemy only one PC has, it isn't possible. The message says so; restart the mission together then
+
 ## Multi-language test (test version, made from 0.24 beta)
 A pre-release for trying out the languages; 0.24 stays the normal version. Both players need this version: it does not join 0.24.
 

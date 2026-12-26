@@ -10,10 +10,10 @@ To nieukończony, nieoficjalny mod fanowski. Spodziewaj się błędów.
 - Własnej kopii Conflict: Desert Storm, **w wersji Steam lub GOG**. Mod nie zawiera żadnych plików gry.
 - Do kooperacji: dwóch osób, które mają grę i tę samą wersję moda.
 
-Mod sprawdzono tylko w Windows 11 i na Steam Decku, i tylko w kilku misjach; nikt nie przeszedł z nim jeszcze całej kampanii. Wersja GOG działa u jednego gracza, sami jej nie mamy. **Innych wersji gry nie sprawdzano.** Jeśli instalator nie rozpozna gry, powie o tym i niczego nie zmieni. Polska wersja gry nie jest potrzebna: polskie teksty są już w plikach wersji Steam.
+Mod sprawdzono tylko w Windows 11 i na Steam Decku. W kooperacji online dwóch graczy ukończyło dotąd 5 z 15 misji (1, 2, 3, 4 i 5A); nikt nie przeszedł z nim jeszcze całej kampanii. Stan każdej misji jest na GitHubie, w [planie prac](ROADMAP.md) (po angielsku). Wersja GOG działa u jednego gracza, sami jej nie mamy. **Innych wersji gry nie sprawdzano.** Jeśli instalator nie rozpozna gry, powie o tym i niczego nie zmieni. Polska wersja gry nie jest potrzebna: polskie teksty są już w plikach wersji Steam.
 
 ## Instalacja
-Wybór języka jest na razie tylko w wersji testowej „Multi-language test”, na stronie [Releases](../../releases). Zwykła wersja ma tam oznaczenie „Latest”.
+Wybór języka jest dostępny od wersji 0.26 beta, wersji wstępnej („Pre-release”) na stronie [Releases](../../releases). Wersja 0.24, oznaczona „Latest”, jeszcze go nie ma.
 
 **Windows**
 1. Pobierz plik ZIP i rozpakuj go.
@@ -58,6 +58,7 @@ Na kontrolerze: przytrzymaj View (Share) i naciśnij krzyżak w górę, aby otwo
 ## Warto wiedzieć
 - W kooperacji online **nie można zapisywać gry**. Gospodarz może jednak wybrać dowolną misję.
 - Online gra dwóch graczy, nie więcej. Kto straci połączenie, nie wróci do trwającej misji.
+- Przed dłuższą przerwą naciśnij Esc (Start): w pauzie gra czeka na drugiego gracza tak długo, jak trzeba, nawet gdy jego Steam Deck jest uśpiony. Bez pauzy kooperacja kończy się po 10 sekundach bez połączenia.
 - Podzielonego ekranu i trybu versus nie sprawdzano z tym modem.
 
 ## Zgłaszanie problemów

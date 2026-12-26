@@ -5,6 +5,7 @@
 
 #include "core/gamepad.h"
 #include "core/log.h"
+#include "features/translate.h"
 #include "generated/prompt_icons.h"
 
 namespace launcherpad {
@@ -229,9 +230,11 @@ void DrawHint(const Nav& n, const DRAWITEMSTRUCT& di) {
     for (int r = 0; r < set.count; ++r, y += icon + rowGap) {
         const HintRow& row = set.rows[r];
         SIZE text[4]{};
+        std::wstring label[4];
         int width = 0;
         for (int i = 0; i < row.count; ++i) {
-            GetTextExtentPoint32A(dc, row.items[i].label, lstrlenA(row.items[i].label), &text[i]);
+            label[i] = lang::Wide(row.items[i].label);
+            GetTextExtentPoint32W(dc, label[i].c_str(), static_cast<int>(label[i].size()), &text[i]);
             width += icon + gap + text[i].cx + (i ? spacing : 0);
         }
         int x = n.kind == Kind::Launcher ? rc.left + (rc.right - rc.left - width) / 2 : rc.left;
@@ -240,7 +243,7 @@ void DrawHint(const Nav& n, const DRAWITEMSTRUCT& di) {
             AlphaBlend(dc, x, y, icon, icon, mem, 0, 0, icon, icon, blend);
             SelectObject(mem, prev);
             x += icon + gap;
-            TextOutA(dc, x, y + (icon - text[i].cy) / 2, row.items[i].label, lstrlenA(row.items[i].label));
+            TextOutW(dc, x, y + (icon - text[i].cy) / 2, label[i].c_str(), static_cast<int>(label[i].size()));
             x += text[i].cx + spacing;
         }
     }

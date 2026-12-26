@@ -29,6 +29,7 @@
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/features.h"
+#include "features/translate.h"
 
 namespace {
 constexpr uint32_t kControlSite = 0x4500BD;
@@ -216,6 +217,6 @@ void features::OnFrameFollowers() {
         const bool medikit = GiveSpawnedMedikit(soldier);
         dslog::Write("Followers: %s%s for unit class %d", f->pistol, medikit ? " + MediKit" : " (no MediKit record)", f->unitClass);
         if (void* controller = *reinterpret_cast<void**>(kViewController))
-            reinterpret_cast<void(__thiscall*)(void*, const char*, int)>(0x4D33A0)(controller, f->message, 4000);
+            reinterpret_cast<void(__thiscall*)(void*, const char*, int)>(0x4D33A0)(controller, lang::Tr(f->message), 4000);
     });
 }

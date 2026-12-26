@@ -413,6 +413,68 @@ HRESULT __stdcall CreateTexture(void* dev, UINT w, UINT h, UINT levels, DWORD us
     return hr;
 }
 
+#ifndef DS_DIST
+// Tests: DS_DRAWS="<second>,<second>": every draw of the world in one picture then with its lights and texture stages, to draws.txt.
+int g_picture = 0;
+bool DrawsTest() { static const bool on = features::ProbeTest() && testenv("DS_DRAWS"); return on; }
+bool g_drawsNow = false;
+void DrawsNext() {   // after each picture; the list is in seconds after the start, one picture each
+    static const uint64_t begun = GetTickCount64();
+    static const char* next = testenv("DS_DRAWS");
+    ++g_picture, g_drawsNow = false;
+    if (!next || !*next || GetTickCount64() - begun < static_cast<uint64_t>(atoi(next)) * 1000) return;
+    g_drawsNow = true, next = strchr(next, ',') ? strchr(next, ',') + 1 : nullptr;
+}
+void NoteDraw(void* dev, const char* what, uint32_t from, UINT prims) {
+    static FILE* f = fopen("draws.txt", "w");
+    if (!f) return;
+    using Get1 = HRESULT(__stdcall*)(void*, DWORD, DWORD*);
+    using Get2 = HRESULT(__stdcall*)(void*, DWORD, DWORD, DWORD*);
+    using GetN = HRESULT(__stdcall*)(void*, DWORD, void*);
+    using GetC = HRESULT(__stdcall*)(void*, DWORD, void*, DWORD);
+    using Get0 = HRESULT(__stdcall*)(void*, void*);
+    DWORD vs = 0, ps = 0, v = 0;
+    Method<Get0>(dev, 77)(dev, &vs), Method<Get0>(dev, 89)(dev, &ps);
+    fprintf(f, "%d %s %X prims %u vs %X ps %X rs", g_picture, what, from, prims, vs, ps);
+    static const DWORD rs[] = {137, 139, 141, 145, 146, 147, 148, 142, 143, 29, 60, 27, 19, 20, 28, 168, 15, 7, 23};
+    for (DWORD r : rs) Method<Get1>(dev, 51)(dev, r, &v), fprintf(f, " %u=%X", r, v);
+    float m[17] = {};
+    Method<Get0>(dev, 43)(dev, m);
+    fprintf(f, " mat d%.2f,%.2f,%.2f a%.2f,%.2f,%.2f e%.2f,%.2f,%.2f", m[0], m[1], m[2], m[4], m[5], m[6], m[12], m[13], m[14]);
+    for (DWORD i = 0; i < 8; ++i) {
+        BOOL on = FALSE;
+        if (FAILED(Method<GetN>(dev, 47)(dev, i, &on)) || !on) continue;
+        float l[26] = {};
+        Method<GetN>(dev, 45)(dev, i, l);
+        fprintf(f, " L%u t%u d%.2f,%.2f,%.2f a%.2f,%.2f,%.2f dir%.2f,%.2f,%.2f r%.0f", i, *reinterpret_cast<uint32_t*>(l), l[1], l[2], l[3], l[9], l[10], l[11], l[16], l[17], l[18], l[19]);
+    }
+    for (DWORD i = 0; i < 4; ++i) {
+        void* t = nullptr;
+        Method<GetN>(dev, 60)(dev, i, &t);
+        fprintf(f, " | s%u tex %s", i, t ? "yes" : "NONE");
+        if (t) Method<ReleaseFn>(t, d3d8::kRelease)(t);
+        for (DWORD k : {1u, 2u, 3u, 4u, 5u, 6u, 11u, 24u, 26u, 28u}) Method<Get2>(dev, 62)(dev, i, k, &v), fprintf(f, " %X", v);
+    }
+    float c[8][4] = {};
+    if (ps) {
+        Method<GetC>(dev, 92)(dev, 0, c, 8);
+        for (int i = 0; i < 6; ++i) fprintf(f, " c%d %.2f,%.2f,%.2f,%.2f", i, c[i][0], c[i][1], c[i][2], c[i][3]);
+    }
+    fputc('\n', f), fflush(f);
+}
+using DrawFn = HRESULT(__stdcall*)(void*, DWORD, UINT, UINT);
+using DrawIndexedFn = HRESULT(__stdcall*)(void*, DWORD, UINT, UINT, UINT, UINT);
+DrawFn g_draw = nullptr;
+DrawIndexedFn g_drawIndexed = nullptr;
+HRESULT __stdcall Draw(void* dev, DWORD type, UINT start, UINT n) {
+    if (g_drawsNow) NoteDraw(dev, "draw", reinterpret_cast<uint32_t>(_ReturnAddress()), n);
+    return g_draw(dev, type, start, n);
+}
+HRESULT __stdcall DrawIndexed(void* dev, DWORD type, UINT low, UINT count, UINT start, UINT n) {
+    if (g_drawsNow) NoteDraw(dev, "indexed", reinterpret_cast<uint32_t>(_ReturnAddress()), n);
+    return g_drawIndexed(dev, type, low, count, start, n);
+}
+#endif
 void HookDevice(void* dev) {
     bool ok = HookSlot(dev, d3d8::kSetRenderState, reinterpret_cast<void*>(&SetRenderState), g_setRs) &&
               HookSlot(dev, d3d8::kSetTextureStageState, reinterpret_cast<void*>(&SetTextureStageState), g_setTss) &&
@@ -428,6 +490,7 @@ void HookDevice(void* dev) {
     g_getRenderTarget = Method<GetRenderTargetFn>(dev, d3d8::kGetRenderTarget);
     g_createDepth = Method<CreateDepthFn>(dev, d3d8::kCreateDepthStencilSurface);
 #ifndef DS_DIST
+    if (DrawsTest()) HookSlot(dev, 70, reinterpret_cast<void*>(&Draw), g_draw), HookSlot(dev, 71, reinterpret_cast<void*>(&DrawIndexed), g_drawIndexed);
     HookSlot(dev, d3d8::kGetBackBuffer, reinterpret_cast<void*>(&GetBackBuffer), g_getBackBuffer);
     HookSlot(dev, d3d8::kCreateRenderTarget, reinterpret_cast<void*>(&CreateRenderTarget), g_createRenderTarget);
     HookSlot(dev, d3d8::kCopyRects, reinterpret_cast<void*>(&CopyRects), g_copyRects);
@@ -527,6 +590,9 @@ void WaitForVblanks() {
 }
 
 HRESULT __stdcall Present(void* dev, const RECT* src, const RECT* dst, HWND wnd, const void* dirty) {
+#ifndef DS_DIST
+    if (DrawsTest()) DrawsNext();
+#endif
     if (g_vsync && !g_decided) {
         LARGE_INTEGER now, f;
         QueryPerformanceCounter(&now);
@@ -631,6 +697,9 @@ HRESULT __stdcall CreateDevice(void* d3d, UINT adapter, uint32_t type, HWND wnd,
     Release(g_ownDepth);
     dslog::Write("Graphics: starting the screen: %ux%u, format %u, %u back buffers, swap %u, depth %u, %s, flags %lX", pp->width, pp->height, pp->format, pp->backBufferCount, pp->swapEffect,
                  pp->depthFormat, pp->windowed ? "windowed" : "fullscreen", flags);
+#ifndef DS_DIST
+    if (DrawsTest()) flags &= ~0x10u;   // not a "pure" device: it can be asked for its state
+#endif
     HRESULT hr = g_createDevice(d3d, adapter, type, wnd, flags, pp, out);
     if (FAILED(hr) && g_samples) {
         dslog::Write("Graphics: device with %ux MSAA failed (0x%08lX) - creating it without", g_samples,
@@ -709,8 +778,57 @@ void* WINAPI Direct3DCreate8Hook(UINT sdkVersion) {
 }
 }  // namespace
 
+// Vehicles were black in night sight (mission 4's night film) wherever the game draws their hulls with its reflection shader: with Windows' own
+// Direct3D 8 and on a Steam Deck; under dgVoodoo it draws them the plain way. The shader's two colours come from the brightest of the object's
+// lights (list at [esp+2C], filled from place 2 down, FF = none), and in night sight the sun has ambient light only: brightness 0, none chosen
+// (-1), the colours read from memory in front of the list. Now the first light when none is brighter than 0. (Two copies of the same code.)
+namespace {
+constexpr uint32_t kBrightest[2] = {0x526C59, 0x529B8C};      // test edx, edx; mov [esp+24], 1.0f
+constexpr uint8_t kBrightestBytes[] = {0x85, 0xD2, 0xC7, 0x44, 0x24, 0x24, 0x00, 0x00, 0x80, 0x3F};
+__declspec(naked) void BrightestStub0() {
+    __asm {
+        cmp dword ptr [esp + 0x28], 0
+        jge have
+        mov eax, [esp + 0x2C]
+        cmp byte ptr [eax + 2], 0xFF
+        je have
+        mov dword ptr [esp + 0x28], 2
+    have:
+        mov dword ptr [esp + 0x24], 0x3F800000
+        test edx, edx
+        push 0x526C63
+        ret
+    }
+}
+__declspec(naked) void BrightestStub1() {
+    __asm {
+        cmp dword ptr [esp + 0x28], 0
+        jge have
+        mov eax, [esp + 0x2C]
+        cmp byte ptr [eax + 2], 0xFF
+        je have
+        mov dword ptr [esp + 0x28], 2
+    have:
+        mov dword ptr [esp + 0x24], 0x3F800000
+        test edx, edx
+        push 0x529B96
+        ret
+    }
+}
+void ApplyNightHulls() {
+#ifndef DS_DIST
+    if (testenv("DS_BLACKHULLS") && features::ProbeTest()) return;   // tests: as it was
+#endif
+    bool ok = true;
+    for (uint32_t at : kBrightest) ok = ok && patch::Matches(at, kBrightestBytes, sizeof kBrightestBytes);
+    ok = ok && patch::WriteJump(kBrightest[0], reinterpret_cast<const void*>(&BrightestStub0)) && patch::WriteJump(kBrightest[1], reinterpret_cast<const void*>(&BrightestStub1));
+    dslog::Write(ok ? "[ok]   Graphics: vehicles in night sight" : "[fail] Graphics: vehicles in night sight - unexpected bytes");
+}
+}  // namespace
+
 void features::ApplyGraphics() {
     if (g_create8) return;  // installed once; the settings are read when the device is created
+    ApplyNightHulls();
     auto slot = reinterpret_cast<Direct3DCreate8Fn*>(kIatDirect3DCreate8);
     HMODULE d3d8 = GetModuleHandleA("dsg8.dll");           // (its name on SteamOS: installer/steamos/install.py)
     if (!d3d8) d3d8 = GetModuleHandleA("d3d8.dll");

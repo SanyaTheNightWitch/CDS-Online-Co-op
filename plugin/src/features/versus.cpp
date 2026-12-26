@@ -17,6 +17,7 @@
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/features.h"
+#include "features/translate.h"
 #include "features/overlay.h"
 
 namespace {
@@ -79,12 +80,12 @@ void AddToList(void* list, void* item) {
     reinterpret_cast<void(__thiscall*)(void*, void*)>((*reinterpret_cast<void***>(list))[1])(list, item);
 }
 
-bool CreateList(void* screen, int items) {
+bool CreateList(void* screen, int items, uint32_t font = kLargeFont) {
     using Alloc = void*(__cdecl*)(uint32_t, uint32_t);
     void* list = reinterpret_cast<Alloc>(kAlloc)(0xA4, 0x1E);
     if (!list) return false;
     reinterpret_cast<void*(__thiscall*)(void*, void*, void*, int)>(kListCtor)(
-        list, *reinterpret_cast<void**>(kLargeFont), *reinterpret_cast<void**>(kHudSheet), 1);
+        list, *reinterpret_cast<void**>(font), *reinterpret_cast<void**>(kHudSheet), 1);
     At<void*>(screen, 8) = list;
     if (!reinterpret_cast<int(__thiscall*)(void*, int)>(kListReserve)(list, items)) return false;
     for (int i = 0; i < items; ++i) {
@@ -183,7 +184,8 @@ void SetOptionRow(void* item, uint16_t id, uint32_t label, const uint32_t* optio
     At<int8_t>(item, 0x24) = static_cast<int8_t>(choice);
 }
 
-bool __fastcall SetupCreate(void* screen, void*) { return CreateList(screen, kSetupRows); }
+// The names of the maps are longer in the other languages: the smaller letters of the game's option pages, or they run over the arrows.
+bool __fastcall SetupCreate(void* screen, void*) { return CreateList(screen, kSetupRows, lang::On() ? 0x60EDB4 : kLargeFont); }
 
 // The set-up is kept for the next start too.
 uint32_t PackMatch() {

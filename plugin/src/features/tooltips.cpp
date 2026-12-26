@@ -16,6 +16,7 @@
 #include "core/log.h"
 #include "core/patch.h"
 #include "features/features.h"
+#include "features/translate.h"
 
 namespace {
 constexpr uint32_t kInfoBarSet = 0x507A50, kInventoryNameSite = 0x4545EB;  // thiscall (bar, text)
@@ -50,7 +51,7 @@ void __stdcall SetInventoryName(void* bar, const char* text, const uint8_t* bloc
         const uint8_t* def = item ? *reinterpret_cast<const uint8_t* const*>(item + 0x24) : nullptr;
         const char* name = def ? features::GameText(*reinterpret_cast<const uint32_t*>(def + 0x80)) : nullptr;
         if (name && *name) text = name;  // the item, not its fire mode
-        strcpy_s(own, "Give");
+        strcpy_s(own, lang::Tr("Give"));
         hint = own;
         action = kGiveTake;
         list = nullptr;
@@ -63,10 +64,10 @@ void __stdcall SetInventoryName(void* bar, const char* text, const uint8_t* bloc
             const uint32_t modes = *reinterpret_cast<const uint32_t*>(def + 0x280) & 0x107;
             const uint32_t name = *reinterpret_cast<const uint32_t*>(def + 0x80);
             if (name == kHashMediKit) {
-                strcpy_s(own, "Use on yourself");
+                strcpy_s(own, lang::Tr("Use on yourself"));
                 hint = own;
             } else if (name == kHashNightVision) {
-                strcpy_s(own, "Toggle");
+                strcpy_s(own, lang::Tr("Toggle"));
                 hint = own;
             } else if (*reinterpret_cast<const int32_t*>(item + 4) == 6 && Bits(modes) > 1) {
                 hint = features::GameText(kHashFireMode);

@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "core/log.h"
+#include "features/translate.h"
 #include "core/patch.h"
 #include "features/features.h"
 #include "features/overlay.h"
@@ -28,7 +29,7 @@ constexpr uint32_t kArrowCalls[] = {0x402846, 0x402901, 0x4562C8, 0x456325, 0x45
                                     0x45A137, 0x45A1FC, 0x4713A0, 0x4713EE, 0x49AE46};
 constexpr uint32_t kRowText = 0x456C27, kDrawText = 0x53A7B0, kArrowSheet = 0x60EE1C, kCursorSheet = 0x60EE28;
 
-struct Mark { float x0, y0, x1, y1; int dir, id; bool list; char text[12]; };
+struct Mark { float x0, y0, x1, y1; int dir, id; bool list; char text[20]; };
 struct Marks { Mark m[48]; int n; } g_drawn, g_shown;   // of the frame being drawn, and of the one on the screen
 
 template <class T>
@@ -48,7 +49,7 @@ void __cdecl DrawArrow(float x, float y, int kind) {
     reinterpret_cast<void(__cdecl*)(float, float, int)>(kDrawArrow)(x, y, kind);
 }
 void __fastcall RowText(void* font, void*, const char* text, int x, int y, int flags) {
-    click::Note(font, text, x, y);
+    click::Note(font, text, x, y), overlay::NoteLabel(font, text, x, y);
     reinterpret_cast<void(__thiscall*)(void*, const char*, int, int, int)>(kDrawText)(font, text, x, y, flags);
 }
 
@@ -142,6 +143,7 @@ bool click::In(float x, float y, float w, float h) {
 
 void click::Note(void* font, const char* text, int x, int y, int id) {
     if (!font || !text) return;
+    text = lang::Tr(text);
     const char *left = strchr(text, '<'), *right = strrchr(text, '>');
     if (!left && !right) return;
     const float cap = static_cast<float>(overlay::TextWidth(font, "M")), wide = static_cast<float>(overlay::TextWidth(font, "<"));
@@ -182,6 +184,7 @@ void click::DrawPointer(float x, float y, float w, float h) {
 void click::NextFrame() {
     g_shown = g_drawn, g_drawn.n = 0;
 #ifndef DS_DIST
+    overlay::CheckLabels();
     Test();
 #endif
 }
