@@ -1,5 +1,25 @@
 # Changes
 
+## Multi-language test (test version, made from 0.24 beta)
+A pre-release for trying out the languages; 0.24 stays the normal version. Both players need this version: it does not join 0.24.
+
+New
+- Game language: English, French, German, Spanish, Italian or Polish. Choose it in the window that opens before the game: Settings > Game language. The Steam version is sold in English only, but the others were in its files all along; nothing extra is downloaded
+- French, German, Spanish and Italian: menus, briefings, objectives, weapon names and the soldiers' voices in the missions
+- Polish: text only, as the game has no Polish voices. It is shown without its special letters (l for ł), which the game's font doesn't have, and some of it, such as the list of controls, was never translated
+- In online co-op each player can use their own language
+- If the setup can't install or remove the mod, it says why and saves `CDS-setup-log.txt` next to itself. Send that file with your report. It lists the reason, your Windows version and the files in the game's folder, without your Windows user name. It stays on your PC unless you send it
+
+Still in English
+- The speech in cutscenes and spoken objectives: the Steam version has those sound files in English only
+- The pages this mod adds: online co-op, loadout, trainer
+
+Fixed
+- Three French texts showed wrong letters, a mistake of the original game
+
+Changed
+- The setup recognises the old version on CD, which can't be used, and says what to do
+
 ## 0.24 beta
 Both players need this version: 0.24 does not join 0.23.
 
