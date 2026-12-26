@@ -269,6 +269,11 @@ are welcome to try it, but we haven't tested it with this mod.
 - Resolution and graphics options are in the launcher that opens before the
   game. If you change your screen or its resolution, run the setup again and
   press Update / repair. Do the same after Steam repairs or verifies the game.
+- Game language: English, French, German, Spanish, Italian or Polish. Choose it
+  in the launcher: Settings &gt; Game language. The cutscenes' speech, spoken
+  objectives and the pages this mod adds stay in English. Polish is text only,
+  without its special letters, and partly in English. In online co-op each
+  player can use their own language.
 - Load a saved game with the same version of the mod you saved it with, and
   don't load saves from the Spawner Campaign without the mod.
 - If Discord is running, your status shows the mission you are playing. You can
@@ -296,6 +301,10 @@ Reporting: say which mission and what happened, and add DesertStormFix.log from
 the game folder (Steam: right-click the game &gt; Manage &gt; Browse local files). For
 co-op, the one from both PCs. The log stays on your PC unless you send it. It
 can hold Steam names and addresses: look through it before you post it.
+
+If the setup fails: it says why and saves CDS-setup-log.txt next to itself. Send
+that file. It holds the reason, your Windows version and the list of files in
+the game's folder, without your Windows user name.
 
 Low frame rate or stutter: the log notes single hitches. If it keeps happening,
 add a frame recording as well:

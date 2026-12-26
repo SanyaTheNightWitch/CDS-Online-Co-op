@@ -2,13 +2,13 @@
 # Builds release/CDS-Online-Co-op-<version>[-debug].zip out of an already built plugin (plugin/build-clean or plugin/build).
 # build_release.sh <plugin source, configured> <PivotalModKit> <built Mods folder> <unzipped dgVoodoo 2 download>
 set -e
-here="$(cd "$(dirname "$0")" && pwd)"; psx="$1"; kit="$2"; mods="$3"; dgv="$4"; ver="${VER:-0.24-beta}"
-out="$here/../release"; t="$(mktemp -d)"; name="CDS-Online-Co-op-$ver"
+here="$(cd "$(dirname "$0")" && pwd)"; psx="$1"; kit="$2"; mods="$3"; dgv="$4"; ver="${VER:-0.25}"   # LABEL="Multi-language test": a test version, called that instead of by its number
+out="$here/../release"; t="$(mktemp -d)"; name="CDS-Online-Co-op-$ver"; title="${ver/-/ }"; [ -z "$LABEL" ] || { title="$LABEL"; name="CDS-Online-Co-op-$(echo "$LABEL" | tr "A-Z " "a-z-")"; }
 case "${EDITION:-clean}" in   # clean: for players. debug: the same with the test tools (the two can play together)
   clean) build="$psx/build-clean"; note="" ;; debug) build="$psx/build"; name="$name-debug"; note=" - DEBUG VERSION" ;; *) echo "EDITION is clean or debug"; exit 1 ;; esac
 # each release only plays with itself: kVersion in netlobby.cpp is 100 * major + minor
 n="${ver%%-*}"; want=$((${n%%.*} * 100 + ${n#*.})); grep -q "kVersion = $want;" "$psx/src/features/netlobby.cpp" || { echo "STOP: set kVersion = $want in netlobby.cpp, build, then package"; exit 1; }
-grep -q "^Version ${ver/-/ }" "$here/README-full.txt" || { echo "STOP: README-full.txt is not for $ver"; exit 1; }
+grep -q "^Version $title\." "$here/README-full.txt" || { echo "STOP: README-full.txt is not for $title"; exit 1; }
 mkdir -p "$t/p/DesertStormMod" "$t/$name" "$out"
 cp "$build/RelWithDebInfo/dinput8.dll" "$dgv/MS/x86/D3D8.dll" "$dgv/dgVoodoo.conf" "$t/p/"
 cp -r "$mods" "$t/p/Mods"; rm -f "$t/p/Mods/DesertStormFix-report.txt"

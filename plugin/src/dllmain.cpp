@@ -89,6 +89,7 @@ void Init() {
     features::ApplyBodies();       // .skin "body": soldier meshes from mods
     features::ApplyTimeOfDay();
     features::ApplyVoices();
+    features::ApplyLanguage();
     features::ApplyOverview();
     features::ApplyLoadout();
     features::ApplyCustomise();

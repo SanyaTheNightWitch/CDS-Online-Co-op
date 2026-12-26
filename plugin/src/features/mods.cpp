@@ -508,7 +508,7 @@ constexpr uint32_t kVoiceIdBit = 0x80000000;
 int SpeechLanguageNow() {   // 0 UK or 6 US English; -1 = another language (one voice per soldier, no accents)
     auto* catalog = *reinterpret_cast<uint8_t**>(0x60EDCC);
     auto* sound = *reinterpret_cast<uint8_t**>(0x63C9AC);
-    if (!catalog || !sound || *reinterpret_cast<int*>(catalog + 0x44) != 0) return -1;
+    if (!catalog || !sound || (*reinterpret_cast<int*>(catalog + 0x44) != 0 && *reinterpret_cast<int*>(catalog + 0x44) != 7)) return -1;   // (7 Polish: no speech of its own)
     const int lang = *reinterpret_cast<int*>(sound + 0x24);
     return lang == 0 || lang == 6 ? lang : -1;
 }
@@ -2083,7 +2083,7 @@ StreamLoadFn g_streamLoad = nullptr;
 char __fastcall StreamLoad(uint8_t* reader, void*, void* cache) {
     const char r = g_streamLoad(reader, cache);
     char*& path = *reinterpret_cast<char**>(reader + 0x18);
-    if (!r || !path || g_streams.empty()) return r;
+    if (!r || !path) return r;
     const std::string game = Upper(path);
     const size_t slash = game.find_last_of("\\/");
     const std::string name = game.substr(slash + 1);
@@ -2092,20 +2092,24 @@ char __fastcall StreamLoad(uint8_t* reader, void*, void* cache) {
                                      ? std::string() : game.substr(folderStart + 1, slash - folderStart - 1);
     auto it = g_streams.find(language + "\\" + name);
     if (it == g_streams.end()) it = g_streams.find(name);
-    if (it == g_streams.end()) return r;
+    std::string file;
+    if (it != g_streams.end()) file = it->second;
+    else if (features::SpeechLanguage() < 0 && GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)   // another language (language.cpp), not in this copy
+        file = std::string("data\\sound\\") + (*reinterpret_cast<int*>(0x60ED1C) == 1 ? "American\\" : "English\\") + name;
+    else return r;
     WIN32_FILE_ATTRIBUTE_DATA info;
-    if (!GetFileAttributesExA(it->second.c_str(), GetFileExInfoStandard, &info) || info.nFileSizeLow < 8 + 32) return r;
+    if (!GetFileAttributesExA(file.c_str(), GetFileExInfoStandard, &info) || info.nFileSizeLow < 8 + 32) return r;
     using Alloc = char*(__cdecl*)(int, int);
-    char* copy = reinterpret_cast<Alloc>(0x4B8450)(static_cast<int>(it->second.size()) + 1, 0x14);
+    char* copy = reinterpret_cast<Alloc>(0x4B8450)(static_cast<int>(file.size()) + 1, 0x14);
     if (!copy) return r;
-    memcpy(copy, it->second.c_str(), it->second.size() + 1);
+    memcpy(copy, file.c_str(), file.size() + 1);
     reinterpret_cast<void(__cdecl*)(void*)>(0x4B8590)(path);
     path = copy;
     *reinterpret_cast<uint32_t*>(reader + 0x14) = (info.nFileSizeLow - 8) / 32 * 16;   // whole L / R block pairs
     static std::unordered_map<std::string, bool> logged;
-    if (!logged[it->second]) {
-        logged[it->second] = true;
-        features::ModLog("Mods: %s %s -> %s", language.c_str(), name.c_str(), it->second.c_str());
+    if (!logged[file]) {
+        logged[file] = true;
+        features::ModLog("Mods: %s %s -> %s", language.c_str(), name.c_str(), file.c_str());
     }
     return r;
 }

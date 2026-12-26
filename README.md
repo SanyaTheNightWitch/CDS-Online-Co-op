@@ -5,7 +5,7 @@
 ![Two screens side by side. Left, player 1 sees the other soldier under the tag PLAYER 2. Right, player 2 looks back and sees PLAYER 1](docs/coop.jpg)
 *The same moment on both screens: player 1 on the left, player 2 on the right. Taken with two copies of the game on one PC.*
 
-Version 0.24 beta. This is an unfinished, unofficial fan mod. Expect bugs.
+**Multi-language test**: a test version made from 0.24 beta, for trying out the game in other languages. This is an unfinished, unofficial fan mod. Expect bugs.
 
 The point of this mod is networked co-op, with **Steam invites**, over your **home network (LAN)** or by **IP address**. Every player has
 their own full screen, their own two soldiers and their own menus.
@@ -32,7 +32,7 @@ with this mod yet, so some missions may have problems we don't know about. If yo
 The ready-made release is the recommended way; you don't have to build anything.
 
 **Windows**
-1. Download `CDS-Online-Co-op-0.24-beta.zip` from [Releases](../../releases) (marked "Latest") and unzip it.
+1. Download `CDS-Online-Co-op-multi-language-test.zip` from [its release page](../../releases/tag/multi-language-test) and unzip it. (The normal version is the one marked "Latest" under [Releases](../../releases).)
 2. Close the game, run `DesertStormModSetup.exe` and press **Install**. It finds the game by itself. Windows may warn that the program
    isn't signed: **More info > Run anyway**. If your antivirus complains, see [Antivirus warnings](#antivirus-warnings).
 3. Start the game from Steam as usual.
@@ -91,6 +91,10 @@ problems, is in [INSTRUCTIONS.md](INSTRUCTIONS.md).
 - Shared briefing, cutscenes, pause and objectives map; each player has their own menu, trainer and loadout
 - Both games are compared all the time and put back in step if they ever differ
 
+**Languages**
+- The game in English, French, German, Spanish, Italian or Polish: Settings > Game language in the window that opens before the game.
+  They come from the game's own files. Speech in cutscenes, spoken objectives and the mod's own pages stay in English; Polish is text only
+
 **Mini map**
 - The compass shows the level's map, where soldiers are looking, numbered objectives and the distance to the nearest one. **M** (controller:
   View + D-pad down) zooms it, and you can change the key
@@ -131,6 +135,9 @@ More on the two-window test is in [INSTRUCTIONS.md](INSTRUCTIONS.md#12-advanced)
 ## Reporting a problem
 Open an issue with the mission, what happened, and `DesertStormFix.log` from the game folder (for co-op, from both PCs). The mod
 sends no reports by itself. The log can hold Steam names and network addresses, so look through it before you post it in public.
+
+**The setup fails?** It says why and saves `CDS-setup-log.txt` next to itself; add that file. It holds the reason, your Windows version and
+the list of files in the game's folder, without your Windows user name.
 
 **Low frame rate or stutter?** The log already notes single hitches. If it keeps happening, a frame recording helps a lot:
 1. In the mission, where it runs badly, press **Ctrl + F11**. A line with REC shows that it is recording.

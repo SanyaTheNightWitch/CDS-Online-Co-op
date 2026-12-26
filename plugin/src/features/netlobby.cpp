@@ -84,7 +84,7 @@ void Say(const char* text) {
 
 // ---- the lobby's packets ----
 constexpr uint32_t kMagic = 0x4C434431;
-constexpr uint32_t kVersion = 24;   // the release, 0.21 (2.14 = 214): each one only plays with itself; clean and debug versions of one do. build_release.sh checks it
+constexpr uint32_t kVersion = 25;   // the release, 0.21 (2.14 = 214): each one only plays with itself; clean and debug versions of one do. build_release.sh checks it
 enum Kind : uint8_t { Hello = 1, Welcome, Refuse, Start, Started, Bye };
 enum Reason : uint8_t { Full = 1, OtherVersion, OtherMods };
 #pragma pack(push, 1)

@@ -20,8 +20,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Installer of a free, open-source fan mod for Conflict: Desert Storm")]
 [assembly: AssemblyProduct("CDS Online Co-op")]
 [assembly: AssemblyCompany("CDS Online Co-op (unofficial fan mod)")]
-[assembly: AssemblyVersion("0.24.0.0")]
-[assembly: AssemblyInformationalVersion("0.24 beta")]
+[assembly: AssemblyVersion("0.25.0.0")]
+[assembly: AssemblyInformationalVersion("Multi-language test")]
 
 class Problem : Exception { public Problem(string m) : base(m) { } }
 
@@ -86,14 +86,28 @@ static class Mod
         }
         if (!removing)
         {
-            var h = Hash(File.ReadAllBytes(Path.Combine(dir, ExeName)));
+            var exe = File.ReadAllBytes(Path.Combine(dir, ExeName));
+            var h = Hash(exe);
             if (h != FreshExe && h != ReadyExe)
                 throw new Problem("This is not the Steam version of DesertStorm.exe that the mod was made for, so nothing was changed.\r\n\r\n" +
-                    "If you have the Steam version, right-click the game in Steam, choose Properties > Installed Files > Verify integrity, then run this again.");
+                    (OnDisc(exe) ? "This looks like the old version on CD. Its copy protection doesn't run on current Windows, and the mod can't work with it. You need the Steam version. "
+                                 : "If you have the Steam version, right-click the game in Steam, choose Properties > Installed Files > Verify integrity, then run this again. ") +
+                    "It is sold in English, but it also holds German, French, Spanish, Italian and Polish: with the mod you can choose one in the launcher's settings.");
         }
         var probe = Path.Combine(dir, "write-test.tmp");
         try { File.WriteAllText(probe, ""); File.Delete(probe); }
         catch (UnauthorizedAccessException) { throw new Problem("Windows doesn't allow changes in the game's folder. Right-click the setup program, choose Run as administrator, and try again."); }
+    }
+
+    // SafeDisc, the copy protection of the versions on CD, leaves this mark in the exe.
+    static bool OnDisc(byte[] exe) { return Encoding.GetEncoding(28591).GetString(exe).Contains("BoG_ *90.0&!!"); }
+
+    public static string Describe(byte[] exe)
+    {
+        var h = Hash(exe); int pe = BitConverter.ToInt32(exe, 60), n = BitConverter.ToUInt16(exe, pe + 6), at = pe + 24 + BitConverter.ToUInt16(exe, pe + 20);
+        var parts = Enumerable.Range(0, n).Select(i => Encoding.ASCII.GetString(exe, at + 40 * i, 8).TrimEnd('\0') + " " + BitConverter.ToInt32(exe, at + 40 * i + 16));
+        return (h == FreshExe ? "Steam's" : h == ReadyExe ? "Steam's, prepared for the mod" : "UNKNOWN") + ", " + exe.Length + " bytes, SHA-256 " + h + (OnDisc(exe) ? ", CD version with SafeDisc" : "") +
+            ", made " + new DateTime(1970, 1, 1).AddSeconds(BitConverter.ToUInt32(exe, pe + 8)).ToString("yyyy-MM-dd") + ", start " + BitConverter.ToInt32(exe, pe + 40).ToString("X") + ", parts: " + string.Join(", ", parts);
     }
 
     static void SetExe(string dir, bool ready)
@@ -250,6 +264,62 @@ static class Mod
     }
 }
 
+// What a failed attempt leaves for a bug report: the reason and what the game's folder looks like. It stays on this PC until somebody
+// sends it; the Windows user name is taken out.
+static class Report
+{
+    public const string Name = "CDS-setup-log.txt";
+
+    // The message for the player, with where the file is.
+    public static string Save(string dir, bool removing, Exception x)
+    {
+        string text = x is Problem ? x.Message : "It didn't work: " + x.Message, log = Text(dir ?? "", removing, x);
+        foreach (var to in new[] { Path.GetDirectoryName(Application.ExecutablePath), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.GetTempPath() })
+            try { var p = Path.Combine(to, Name); File.WriteAllText(p, log); return text + "\r\n\r\nTo report this, send the file " + Name + ". It says what went wrong and is here:\r\n" + p; }
+            catch (Exception) { }
+        return text;
+    }
+
+    static string Text(string dir, bool removing, Exception x)
+    {
+        var s = new StringBuilder();
+        Action<string, Func<string>> add = (n, f) => { string v; try { v = f(); } catch (Exception e) { v = "? (" + e.Message + ")"; } s.Append(n + ": " + v + "\r\n"); };
+        Func<string, string> win = n => Convert.ToString(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", n, ""));
+        string exe = Path.Combine(dir, "DesertStorm.exe");
+        s.Append("CDS Online Co-op setup log\r\n");
+        add("Setup", () => ((AssemblyInformationalVersionAttribute)Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute), false)[0]).InformationalVersion);
+        add("Time", () => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        add("Tried to", () => removing ? "remove the mod" : "install the mod");
+        s.Append("\r\nREASON\r\n" + (x is Problem ? x.Message : x.ToString()) + "\r\n\r\nTHIS PC\r\n");
+        add("Windows", () => (Environment.OSVersion.Version.Build >= 22000 || int.Parse(win("CurrentBuild")) >= 22000 ? win("ProductName").Replace("Windows 10", "Windows 11") : win("ProductName")) + " " + win("DisplayVersion") + ", build " + win("CurrentBuild") + (Environment.Is64BitOperatingSystem ? ", 64 bit" : ", 32 bit"));
+        add("Language", () => System.Globalization.CultureInfo.InstalledUICulture.Name + ", region " + System.Globalization.CultureInfo.CurrentCulture.Name);
+        add("Run as administrator", () => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator) ? "yes" : "no");
+        s.Append("\r\nTHE GAME\r\n");
+        add("Folder", () => dir == "" ? "none chosen" : dir);
+        add("Folder Steam has it in", () => { var f = Mod.FindGame(); return f == "" ? "not found" : f; });
+        add("Free space", () => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))).AvailableFreeSpace / (1 << 20) + " MB");
+        add("Mod installed there", () => Mod.IsInstalled(dir) ? "yes" : "no");
+        if (dir != "" && File.Exists(exe))
+        {
+            add("DesertStorm.exe", () => Mod.Describe(File.ReadAllBytes(exe)));
+            add("Its version", () => { var v = FileVersionInfo.GetVersionInfo(exe); return v.FileVersion + ", " + v.ProductName + ", " + v.CompanyName + ", " + v.Language; });
+        }
+        if (dir != "" && Directory.Exists(dir))
+        {
+            add("Saved games there", () => Directory.GetFiles(dir, "*.sav").Length + " (names left out)");
+            s.Append("\r\nFILES IN THE FOLDER\r\n");
+            add("Folders", () => string.Join(", ", Directory.GetDirectories(dir).Select(Path.GetFileName)));
+            add("Data\\Sound", () => string.Join(", ", new DirectoryInfo(Path.Combine(dir, @"Data\Sound")).GetDirectories().Select(d => d.Name + " " + d.GetFiles().Length + " files, " + d.GetFiles().Sum(f => f.Length) + " bytes")));
+            try { foreach (var f in new DirectoryInfo(dir).GetFiles().Where(f => f.Extension.ToLowerInvariant() != ".sav").OrderBy(f => f.Name)) s.Append(f.Length.ToString().PadLeft(10) + "  " + f.LastWriteTime.ToString("yyyy-MM-dd") + "  " + f.Name + "\r\n"); }
+            catch (Exception e) { s.Append("? (" + e.Message + ")\r\n"); }
+        }
+        var t = s.ToString();
+        foreach (var name in new[] { Environment.UserName, Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), Environment.MachineName })
+            if (!string.IsNullOrEmpty(name)) t = Regex.Replace(t, @"(?<!\w)" + Regex.Escape(name) + @"(?!\w)", "<name>", RegexOptions.IgnoreCase);
+        return t;
+    }
+}
+
 class Window : Form
 {
     readonly TextBox path = new TextBox { Left = 16, Top = 92, Width = 402 };
@@ -260,7 +330,7 @@ class Window : Form
 
     public Window()
     {
-        Text = "CDS Online Co-op 0.24 beta - Setup"; ClientSize = new Size(524, 226); Font = new Font("Segoe UI", 9f);
+        Text = "CDS Online Co-op, Multi-language test - Setup"; ClientSize = new Size(524, 226); Font = new Font("Segoe UI", 9f);
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(new Label { Left = 16, Top = 14, Width = 492, Height = 52, Text = "Adds online co-op for two, playable tanks, a vehicle spawner and modern graphics to the Steam version of Conflict: Desert Storm. Unfinished beta, unofficial. You can remove it again here at any time." });
         Controls.Add(new Label { Left = 16, Top = 72, Width = 300, Height = 18, Text = "Game folder:" });
@@ -285,8 +355,7 @@ class Window : Form
         UseWaitCursor = true; install.Enabled = remove.Enabled = false; status.Text = "Working..."; Update();
         string done = null, bad = null;
         try { done = work(path.Text); }
-        catch (Problem x) { bad = x.Message; }
-        catch (Exception x) { bad = "It didn't work: " + x.Message; }
+        catch (Exception x) { bad = Report.Save(path.Text, work == Mod.Remove, x); }
         UseWaitCursor = false; install.Enabled = true; Refresh2();
         status.Text = done ?? "Not finished.";
         MessageBox.Show(this, done ?? bad, Text, MessageBoxButtons.OK, done != null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
@@ -304,7 +373,7 @@ static class Program
             Mod.TestReg = arg("/reg");
             string dir = arg("/dir") ?? Mod.FindGame(), text; int code = 0;
             try { text = a.Contains("/install") ? Mod.Install(dir) : Mod.Remove(dir); }
-            catch (Exception x) { text = x.Message; code = 1; }
+            catch (Exception x) { text = Report.Save(dir, a.Contains("/remove"), x); code = 1; }
             if (arg("/out") != null) File.WriteAllText(arg("/out"), text);
             return code;
         }

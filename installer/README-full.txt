@@ -1,5 +1,5 @@
 CDS ONLINE CO-OP - a mod for Conflict: Desert Storm
-Version 0.24 beta. Unfinished. Unofficial fan mod.
+Version Multi-language test. Unfinished. Unofficial fan mod.
 =====================================================================
 
 IN SHORT
@@ -24,7 +24,8 @@ it for your system.
 The GOG version: we haven't tested it ourselves. One player used the mod with it
 earlier and it was fine, but we haven't tried co-op with it yet. The setup is
 made for the Steam version: if your copy differs, it tells you and changes
-nothing. Steam invites may not work without the game on Steam; joining by
+nothing. The old version on CD doesn't work with the mod.
+Steam invites may not work without the game on Steam; joining by
 address (part 7) doesn't need Steam.
 There are no game files in this download; it works with your own copy.
 
@@ -261,6 +262,11 @@ are welcome to try it, but we haven't tested it with this mod.
 - Resolution and graphics options are in the launcher that opens before the
   game. If you change your screen or its resolution, run the setup again and
   press Update / repair. Do the same after Steam repairs or verifies the game.
+- Game language: English, French, German, Spanish, Italian or Polish. Choose it
+  in the launcher: Settings > Game language. The cutscenes' speech, spoken
+  objectives and the pages this mod adds stay in English. Polish is text only,
+  without its special letters, and partly in English. In online co-op each
+  player can use their own language.
 - Load a saved game with the same version of the mod you saved it with, and
   don't load saves from the Spawner Campaign without the mod.
 - If Discord is running, your status shows the mission you are playing. You can
@@ -288,6 +294,10 @@ Reporting: say which mission and what happened, and add DesertStormFix.log from
 the game folder (Steam: right-click the game > Manage > Browse local files). For
 co-op, the one from both PCs. The log stays on your PC unless you send it. It
 can hold Steam names and addresses: look through it before you post it.
+
+If the setup fails: it says why and saves CDS-setup-log.txt next to itself. Send
+that file. It holds the reason, your Windows version and the list of files in
+the game's folder, without your Windows user name.
 
 Low frame rate or stutter: the log notes single hitches. If it keeps happening,
 add a frame recording as well:
